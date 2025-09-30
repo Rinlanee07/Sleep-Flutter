@@ -52,69 +52,23 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
 
   late AnimationController _pulseController;
   
-  // Calculate actual sleep state from all factors
-  int calculateSleepDepth(int confidence, int motion, int light) {
-    // High motion or high light = likely awake
-    if (motion > 60 || light > 70) {
-      return math.min(confidence, 30); // Cap at "awake/light sleep"
-    }
-    
-    // Low confidence with low motion and low light = probably awake but still
-    if (confidence < 40 && motion < 30 && light < 30) {
-      return 40; // Light sleep (person is still, dark, but not confident sleeping)
-    }
-    
-    // High confidence with low motion and low light = deep sleep
-    if (confidence > 70 && motion < 30 && light < 30) {
-      return math.min(100, confidence + 20); // Boost for ideal conditions
-    }
-    
-    // Otherwise use confidence as base
-    return confidence;
+  // Sleep quality calculation
+  String get sleepQuality {
+    if (_currentConfidence == null) return 'กำลังวิเคราะห์';
+    if (_currentConfidence! >= 80) return 'หลับสนิท';
+    if (_currentConfidence! >= 60) return 'หลับดี';
+    if (_currentConfidence! >= 40) return 'หลับพอใช้';
+    if (_currentConfidence! >= 20) return 'หลับไม่สนิท';
+    return 'ตื่นหรือเกือบตื่น';
   }
 
-  String get sleepStateText {
-    if (_currentConfidence == null || _currentMotion == null || _currentLight == null) {
-      return 'กำลังวิเคราะห์';
-    }
-    
-    final depth = calculateSleepDepth(_currentConfidence!, _currentMotion!, _currentLight!);
-    
-    if (depth >= 85) return 'หลับลึกมาก';
-    if (depth >= 65) return 'หลับลึก';
-    if (depth >= 45) return 'หลับตื้น';
-    if (depth >= 25) return 'หลับเบาๆ';
-    return 'ยังไม่นอน / กำลังจะตื่น';
-  }
-
-  Color get sleepStateColor {
-    if (_currentConfidence == null || _currentMotion == null || _currentLight == null) {
-      return Colors.grey;
-    }
-    
-    final depth = calculateSleepDepth(_currentConfidence!, _currentMotion!, _currentLight!);
-    
-    if (depth >= 85) return const Color(0xFF1B5E20); // Dark green
-    if (depth >= 65) return const Color(0xFF4CAF50); // Green
-    if (depth >= 45) return const Color(0xFF8BC34A); // Light green
-    if (depth >= 25) return const Color(0xFFFFC107); // Yellow
-    return const Color(0xFFFF5252); // Red
-  }
-
-  String get environmentQuality {
-    if (_currentLight == null) return '-';
-    if (_currentLight! >= 70) return 'ไม่เหมาะสม - สว่างเกินไป';
-    if (_currentLight! >= 40) return 'พอใช้ - สว่างพอสมควร';
-    if (_currentLight! >= 20) return 'ดี - มืดพอดี';
-    return 'ดีมาก - มืดสนิท';
-  }
-
-  Color get environmentColor {
-    if (_currentLight == null) return Colors.grey;
-    if (_currentLight! >= 70) return const Color(0xFFFF5252);
-    if (_currentLight! >= 40) return const Color(0xFFFF9800);
-    if (_currentLight! >= 20) return const Color(0xFF8BC34A);
-    return const Color(0xFF4CAF50);
+  Color get sleepQualityColor {
+    if (_currentConfidence == null) return Colors.grey;
+    if (_currentConfidence! >= 80) return const Color(0xFF4CAF50);
+    if (_currentConfidence! >= 60) return const Color(0xFF8BC34A);
+    if (_currentConfidence! >= 40) return const Color(0xFFFFC107);
+    if (_currentConfidence! >= 20) return const Color(0xFFFF9800);
+    return const Color(0xFFFF5252);
   }
 
   String get activityLevel {
@@ -123,6 +77,13 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
     if (_currentMotion! >= 60) return 'เคลื่อนไหวปานกลาง';
     if (_currentMotion! >= 30) return 'เคลื่อนไหวเล็กน้อย';
     return 'นิ่งสนิท';
+  }
+
+  String get environmentLight {
+    if (_currentLight == null) return '-';
+    if (_currentLight! >= 70) return 'สว่าง';
+    if (_currentLight! >= 30) return 'สว่างพอสมควร';
+    return 'มืด';
   }
 
   Duration get totalSleepDuration {
@@ -174,12 +135,7 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
             final ts = map['timestampMillis'] as int?;
             if (ts != null) {
               _lastUpdate = DateTime.fromMillisecondsSinceEpoch(ts);
-              _classifyHistory.insert(0, {
-                't': ts,
-                'c': _currentConfidence ?? 0,
-                'm': _currentMotion ?? 0,
-                'l': _currentLight ?? 0,
-              });
+              _classifyHistory.insert(0, {'t': ts, 'c': _currentConfidence ?? 0, 'm': _currentMotion ?? 0});
               final cutoff = DateTime.now().millisecondsSinceEpoch - const Duration(hours: 8).inMilliseconds;
               _classifyHistory.removeWhere((e) => (e['t'] as int) < cutoff);
               if (_classifyHistory.length > 1000) {
@@ -281,6 +237,7 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
   }) {
     return Container(
       padding: const EdgeInsets.all(20),
+      constraints: const BoxConstraints(minHeight: 140),
       decoration: BoxDecoration(
         color: const Color(0xFF1D1F33),
         borderRadius: BorderRadius.circular(20),
@@ -295,8 +252,10 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
+          Container
+          (
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: color.withOpacity(0.2),
@@ -304,21 +263,30 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
             ),
             child: Icon(icon, color: color, size: 24),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: Colors.white.withOpacity(0.6),
               fontSize: 14,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              softWrap: false,
+              style: TextStyle(
+                color: color,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
@@ -329,6 +297,9 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
   @override
   Widget build(BuildContext context) {
     final isTracking = _status == 'กำลังติดตามการนอน';
+    final screenHeight = MediaQuery.of(context).size.height;
+    final chartHeight = math.min(220.0, screenHeight * 0.28);
+    final envChartHeight = math.min(180.0, screenHeight * 0.22);
     
     return Scaffold(
       body: SafeArea(
@@ -336,7 +307,7 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
           physics: const BouncingScrollPhysics(),
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(
+        child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Header
@@ -371,19 +342,19 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                           return Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: sleepStateColor.withOpacity(0.2),
+                              color: const Color(0xFF4CAF50).withOpacity(0.2),
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: sleepStateColor.withOpacity(_pulseController.value * 0.5),
+                                  color: const Color(0xFF4CAF50).withOpacity(_pulseController.value * 0.5),
                                   blurRadius: 20,
                                   spreadRadius: 5,
                                 ),
                               ],
                             ),
-                            child: Icon(
+                            child: const Icon(
                               Icons.nights_stay,
-                              color: sleepStateColor,
+                              color: Color(0xFF4CAF50),
                               size: 32,
                             ),
                           );
@@ -391,31 +362,31 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                       ),
                   ],
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 20),
 
-                // Main Sleep State Card
+                // Main Sleep Quality Card
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        sleepStateColor.withOpacity(0.3),
-                        sleepStateColor.withOpacity(0.1),
+                        sleepQualityColor.withOpacity(0.3),
+                        sleepQualityColor.withOpacity(0.1),
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: sleepStateColor.withOpacity(0.5),
+                      color: sleepQualityColor.withOpacity(0.5),
                       width: 2,
                     ),
                   ),
                   child: Column(
                     children: [
                       Text(
-                        'สถานะการนอน',
+                        'คุณภาพการนอน',
                         style: TextStyle(
                           color: Colors.white.withOpacity(0.8),
                           fontSize: 16,
@@ -423,11 +394,10 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        sleepStateText,
-                        textAlign: TextAlign.center,
+                        sleepQuality,
                         style: TextStyle(
-                          color: sleepStateColor,
-                          fontSize: 32,
+                          color: sleepQualityColor,
+                          fontSize: 36,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -445,7 +415,7 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                 ),
                 const SizedBox(height: 24),
 
-                // Sleep Depth Chart
+                // Sleep Chart
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -461,15 +431,15 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(
-                                colors: [Color(0xFF4CAF50), Color(0xFF8BC34A)],
+                                colors: [Color(0xFFFF6B35), Color(0xFFF7931E)],
                               ),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.bedtime, color: Colors.white, size: 20),
-                          ),
-                          const SizedBox(width: 12),
+                            child: const Icon(Icons.show_chart, color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 12),
                           const Text(
-                            'ระดับการนอน (8 ชม.)',
+                            'กราฟการนอน 8 ชม.ล่าสุด',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -478,13 +448,14 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                           ),
                         ],
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       SizedBox(
-                        height: 220,
+                        height: chartHeight,
                         width: double.infinity,
                         child: CustomPaint(
-                          painter: SleepDepthChartPainter(
+                          painter: ModernSleepChartPainter(
                             history: _classifyHistory,
+                            segments: _segments,
                             nowMillis: DateTime.now().millisecondsSinceEpoch,
                             windowMillis: const Duration(hours: 8).inMilliseconds,
                           ),
@@ -525,12 +496,12 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                               fontWeight: FontWeight.bold,
                               color: Colors.white,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
                       SizedBox(
-                        height: 180,
+                        height: envChartHeight,
                         width: double.infinity,
                         child: CustomPaint(
                           painter: EnvironmentChartPainter(
@@ -538,11 +509,11 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                             nowMillis: DateTime.now().millisecondsSinceEpoch,
                             windowMillis: const Duration(hours: 8).inMilliseconds,
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              ),
+            ),
+          ],
+        ),
+      ),
                 const SizedBox(height: 24),
 
                 // Stats Grid
@@ -552,25 +523,25 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
                   crossAxisCount: 2,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 16,
-                  childAspectRatio: 1.2,
+                  childAspectRatio: 1.0,
                   children: [
                     _buildStatCard(
-                      title: 'ระยะเวลา',
+                      title: 'ระยะเวลาการนอน',
                       value: formatDuration(totalSleepDuration),
                       icon: Icons.access_time,
                       color: const Color(0xFF2196F3),
                     ),
                     _buildStatCard(
-                      title: 'การเคลื่อนไหว',
+                      title: 'ระดับการเคลื่อนไหว',
                       value: activityLevel,
                       icon: Icons.directions_run,
                       color: const Color(0xFFFF9800),
                     ),
                     _buildStatCard(
-                      title: 'สภาพแวดล้อม',
-                      value: environmentQuality,
-                      icon: Icons.lightbulb_outline,
-                      color: environmentColor,
+                      title: 'สภาพแสง',
+                      value: environmentLight,
+                      icon: Icons.wb_sunny,
+                      color: const Color(0xFFFFC107),
                     ),
                     _buildStatCard(
                       title: 'ช่วงการนอน',
@@ -606,118 +577,163 @@ class _SleepTrackerPageState extends State<SleepTrackerPage> with TickerProvider
   }
 }
 
-class SleepDepthChartPainter extends CustomPainter {
+class ModernSleepChartPainter extends CustomPainter {
   final List<Map<String, dynamic>> history;
+  final List<Map<String, dynamic>> segments;
   final int nowMillis;
   final int windowMillis;
 
-  SleepDepthChartPainter({
+  ModernSleepChartPainter({
     required this.history,
+    required this.segments,
     required this.nowMillis,
     required this.windowMillis,
   });
 
-  int _calculateSleepDepth(int confidence, int motion, int light) {
-    if (motion > 60 || light > 70) {
-      return math.min(confidence, 30);
-    }
-    if (confidence < 40 && motion < 30 && light < 30) {
-      return 40;
-    }
-    if (confidence > 70 && motion < 30 && light < 30) {
-      return math.min(100, confidence + 20);
-    }
-    return confidence;
+  Color _getColorForConfidence(int confidence) {
+    // สีเขียว = นอนลึก, สีเหลือง = นอนตื้น, สีแดง = ตื่นหรือเกือบตื่น
+    if (confidence >= 80) return const Color(0xFF4CAF50); // เขียว - นอนลึกมาก
+    if (confidence >= 60) return const Color(0xFF8BC34A); // เขียวอ่อน - นอนลึก
+    if (confidence >= 40) return const Color(0xFFFFC107); // เหลือง - นอนตื้น
+    if (confidence >= 20) return const Color(0xFFFF9800); // ส้ม - นอนตื้นมาก
+    return const Color(0xFFFF5252); // แดง - ตื่นหรือเกือบตื่น
   }
 
-  Color _getColorForDepth(int depth) {
-    if (depth >= 85) return const Color(0xFF1B5E20);
-    if (depth >= 65) return const Color(0xFF4CAF50);
-    if (depth >= 45) return const Color(0xFF8BC34A);
-    if (depth >= 25) return const Color(0xFFFFC107);
-    return const Color(0xFFFF5252);
+  String _getLabelForConfidence(int confidence) {
+    if (confidence >= 80) return 'นอนลึกมาก';
+    if (confidence >= 60) return 'นอนลึก';
+    if (confidence >= 40) return 'นอนตื้น';
+    if (confidence >= 20) return 'นอนตื้นมาก';
+    return 'ตื่น/เกือบตื่น';
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final leftMargin = 100.0;
+    final leftMargin = 80.0;
     final rightMargin = 10.0;
-    final topMargin = 20.0;
+    final topMargin = 30.0;
     final bottomMargin = 40.0;
     final chartWidth = size.width - leftMargin - rightMargin;
     final chartHeight = size.height - topMargin - bottomMargin;
 
-    // Background
-    final bgPaint = Paint()..color = const Color(0xFF0A0E21);
+    // Background gradient
+    final bgPaint = Paint()
+      ..shader = LinearGradient(
+        colors: [
+          const Color(0xFF1D1F33),
+          const Color(0xFF0A0E21),
+        ],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Offset.zero & size, bgPaint);
 
-    // Draw zones
-    final zones = [
-      {'start': 0.0, 'end': 0.25, 'color': const Color(0xFF1B5E20), 'label': 'หลับลึกมาก'},
-      {'start': 0.25, 'end': 0.45, 'color': const Color(0xFF4CAF50), 'label': 'หลับลึก'},
-      {'start': 0.45, 'end': 0.65, 'color': const Color(0xFF8BC34A), 'label': 'หลับตื้น'},
-      {'start': 0.65, 'end': 0.85, 'color': const Color(0xFFFFC107), 'label': 'หลับเบา'},
-      {'start': 0.85, 'end': 1.0, 'color': const Color(0xFFFF5252), 'label': 'ยังไม่นอน'},
+    // Draw colored zones (Deep sleep, Light sleep, Awake)
+    final deepSleepZone = Paint()..color = const Color(0xFF4CAF50).withOpacity(0.08);
+    final lightSleepZone = Paint()..color = const Color(0xFFFFC107).withOpacity(0.08);
+    final awakeZone = Paint()..color = const Color(0xFFFF5252).withOpacity(0.08);
+
+    canvas.drawRect(
+      Rect.fromLTWH(leftMargin, topMargin, chartWidth, chartHeight * 0.2),
+      deepSleepZone,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(leftMargin, topMargin + chartHeight * 0.2, chartWidth, chartHeight * 0.4),
+      lightSleepZone,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(leftMargin, topMargin + chartHeight * 0.6, chartWidth, chartHeight * 0.4),
+      awakeZone,
+    );
+
+    // Grid lines with labels
+    final gridPaint = Paint()
+      ..color = Colors.white.withOpacity(0.15)
+      ..strokeWidth = 1;
+
+    final textStyle = TextStyle(
+      color: Colors.white.withOpacity(0.6),
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+    );
+
+    // Y-axis labels and lines
+    final levels = [
+      {'value': 100, 'label': 'ตื่น'},
+      {'value': 80, 'label': 'นอนตื้น'},
+      {'value': 60, 'label': ''},
+      {'value': 40, 'label': ''},
+      {'value': 20, 'label': 'นอนลึก'},
+      {'value': 0, 'label': 'นอนลึกมาก'},
     ];
 
-    for (final zone in zones) {
-      final y1 = topMargin + chartHeight * (zone['start'] as double);
-      final y2 = topMargin + chartHeight * (zone['end'] as double);
-      final zonePaint = Paint()..color = (zone['color'] as Color).withOpacity(0.08);
-      canvas.drawRect(Rect.fromLTWH(leftMargin, y1, chartWidth, y2 - y1), zonePaint);
-
-      // Label
-      final tp = TextPainter(
-        text: TextSpan(
-          text: zone['label'] as String,
-          style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 11),
-        ),
-        textDirection: TextDirection.ltr,
+    for (final level in levels) {
+      final value = level['value'] as int;
+      final label = level['label'] as String;
+      final y = topMargin + chartHeight * (1 - value / 100);
+      
+      canvas.drawLine(
+        Offset(leftMargin, y),
+        Offset(leftMargin + chartWidth, y),
+        gridPaint,
       );
-      tp.layout();
-      tp.paint(canvas, Offset(5, (y1 + y2) / 2 - tp.height / 2));
+
+      if (label.isNotEmpty) {
+        final tp = TextPainter(
+          text: TextSpan(text: label, style: textStyle),
+          textDirection: TextDirection.ltr,
+        );
+        tp.layout();
+        tp.paint(canvas, Offset(5, y - tp.height / 2));
+      }
     }
 
-    // Grid lines
-    final gridPaint = Paint()..color = Colors.white.withOpacity(0.1)..strokeWidth = 1;
-    for (int i = 0; i <= 4; i++) {
-      final y = topMargin + chartHeight * (i / 4);
-      canvas.drawLine(Offset(leftMargin, y), Offset(leftMargin + chartWidth, y), gridPaint);
-    }
-
-    // Prepare data
+    // Prepare data points
     final minT = nowMillis - windowMillis;
     final points = history.where((e) => (e['t'] as int) >= minT).toList();
     points.sort((a, b) => (a['t'] as int).compareTo(b['t'] as int));
 
     if (points.isEmpty) {
+      // Show "waiting for data" message
       final noDataText = TextPainter(
         text: TextSpan(
           text: 'กำลังรอข้อมูล...',
-          style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 16),
+          style: TextStyle(
+            color: Colors.white.withOpacity(0.4),
+            fontSize: 16,
+          ),
         ),
         textDirection: TextDirection.ltr,
       );
       noDataText.layout();
-      noDataText.paint(canvas, Offset(leftMargin + (chartWidth - noDataText.width) / 2, topMargin + (chartHeight - noDataText.height) / 2));
+      noDataText.paint(
+        canvas,
+        Offset(
+          leftMargin + (chartWidth - noDataText.width) / 2,
+          topMargin + (chartHeight - noDataText.height) / 2,
+        ),
+      );
       return;
     }
 
-    // Draw filled area
+    // Draw colored area segments based on sleep depth
     for (int i = 0; i < points.length - 1; i++) {
       final p1 = points[i];
       final p2 = points[i + 1];
       
-      final depth1 = _calculateSleepDepth(p1['c'] as int, p1['m'] as int, p1['l'] as int);
-      final depth2 = _calculateSleepDepth(p2['c'] as int, p2['m'] as int, p2['l'] as int);
+      final t1 = p1['t'] as int;
+      final c1 = (p1['c'] as int).clamp(0, 100);
+      final t2 = p2['t'] as int;
+      final c2 = (p2['c'] as int).clamp(0, 100);
       
-      final x1 = leftMargin + _mapX(p1['t'] as int, nowMillis, windowMillis, chartWidth);
-      final y1 = topMargin + _mapY(depth1.toDouble(), chartHeight);
-      final x2 = leftMargin + _mapX(p2['t'] as int, nowMillis, windowMillis, chartWidth);
-      final y2 = topMargin + _mapY(depth2.toDouble(), chartHeight);
+      final x1 = leftMargin + _mapX(t1, nowMillis, windowMillis, chartWidth);
+      final y1 = topMargin + _mapY(c1.toDouble(), chartHeight);
+      final x2 = leftMargin + _mapX(t2, nowMillis, windowMillis, chartWidth);
+      final y2 = topMargin + _mapY(c2.toDouble(), chartHeight);
 
-      final avgDepth = ((depth1 + depth2) / 2).round();
-      final color = _getColorForDepth(avgDepth);
+      // Create gradient fill for this segment
+      final avgConfidence = ((c1 + c2) / 2).round();
+      final segmentColor = _getColorForConfidence(avgConfidence);
       
       final fillPath = Path()
         ..moveTo(x1, topMargin + chartHeight)
@@ -726,35 +742,262 @@ class SleepDepthChartPainter extends CustomPainter {
         ..lineTo(x2, topMargin + chartHeight)
         ..close();
 
-      final fillPaint = Paint()..color = color.withOpacity(0.3);
+      final fillPaint = Paint()
+        ..shader = LinearGradient(
+          colors: [
+            segmentColor.withOpacity(0.4),
+            segmentColor.withOpacity(0.2),
+            segmentColor.withOpacity(0.05),
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ).createShader(Rect.fromLTWH(x1, topMargin, x2 - x1, chartHeight));
+      
       canvas.drawPath(fillPath, fillPaint);
     }
 
-    // Draw lines
+    // Draw the main line with color changing based on sleep depth
     for (int i = 0; i < points.length - 1; i++) {
       final p1 = points[i];
       final p2 = points[i + 1];
       
-      final depth1 = _calculateSleepDepth(p1['c'] as int, p1['m'] as int, p1['l'] as int);
-      final depth2 = _calculateSleepDepth(p2['c'] as int, p2['m'] as int, p2['l'] as int);
+      final t1 = p1['t'] as int;
+      final c1 = (p1['c'] as int).clamp(0, 100);
+      final t2 = p2['t'] as int;
+      final c2 = (p2['c'] as int).clamp(0, 100);
       
-      final x1 = leftMargin + _mapX(p1['t'] as int, nowMillis, windowMillis, chartWidth);
-      final y1 = topMargin + _mapY(depth1.toDouble(), chartHeight);
-      final x2 = leftMargin + _mapX(p2['t'] as int, nowMillis, windowMillis, chartWidth);
-      final y2 = topMargin + _mapY(depth2.toDouble(), chartHeight);
+      final x1 = leftMargin + _mapX(t1, nowMillis, windowMillis, chartWidth);
+      final y1 = topMargin + _mapY(c1.toDouble(), chartHeight);
+      final x2 = leftMargin + _mapX(t2, nowMillis, windowMillis, chartWidth);
+      final y2 = topMargin + _mapY(c2.toDouble(), chartHeight);
 
-      final avgDepth = ((depth1 + depth2) / 2).round();
-      final color = _getColorForDepth(avgDepth);
+      final avgConfidence = ((c1 + c2) / 2).round();
+      final lineColor = _getColorForConfidence(avgConfidence);
 
+      // Glow effect
+      final glowPaint = Paint()
+        ..color = lineColor.withOpacity(0.4)
+        ..strokeWidth = 8
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      canvas.drawLine(Offset(x1, y1), Offset(x2, y2), glowPaint);
+
+      // Main line
       final linePaint = Paint()
-        ..color = color
-        ..strokeWidth = 3
+        ..color = lineColor
+        ..strokeWidth = 4
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(Offset(x1, y1), Offset(x2, y2), linePaint);
     }
 
-    // Time labels
-    final timeStyle = TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 10);
+    // Draw data points with color coding
+    for (int i = 0; i < points.length; i += math.max(1, points.length ~/ 30)) {
+      final p = points[i];
+      final t = p['t'] as int;
+      final c = (p['c'] as int).clamp(0, 100);
+      final x = leftMargin + _mapX(t, nowMillis, windowMillis, chartWidth);
+      final y = topMargin + _mapY(c.toDouble(), chartHeight);
+      
+      final pointColor = _getColorForConfidence(c);
+      
+      final pointGlowPaint = Paint()
+        ..color = pointColor.withOpacity(0.4)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+      
+      final pointPaint = Paint()..color = pointColor;
+      
+      canvas.drawCircle(Offset(x, y), 8, pointGlowPaint);
+      canvas.drawCircle(Offset(x, y), 4, pointPaint);
+    }
+
+    // Draw time labels on X-axis
+    final timeStyle = TextStyle(
+      color: Colors.white.withOpacity(0.5),
+      fontSize: 10,
+    );
+
     for (int i = 0; i <= 4; i++) {
-      final timeOffset = (windowMillis / 4)
+      final timeOffset = (windowMillis / 4) * i;
+      final timeMillis = nowMillis - windowMillis + timeOffset.toInt();
+      final time = DateTime.fromMillisecondsSinceEpoch(timeMillis);
+      final timeStr = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+      
+      final x = leftMargin + (chartWidth / 4) * i;
+      
+      final timeTp = TextPainter(
+        text: TextSpan(text: timeStr, style: timeStyle),
+        textDirection: TextDirection.ltr,
+      );
+      timeTp.layout();
+      timeTp.paint(
+        canvas,
+        Offset(x - timeTp.width / 2, topMargin + chartHeight + 10),
+      );
+
+      // Vertical grid line
+      final vGridPaint = Paint()
+        ..color = Colors.white.withOpacity(0.1)
+        ..strokeWidth = 1;
+      canvas.drawLine(
+        Offset(x, topMargin),
+        Offset(x, topMargin + chartHeight),
+        vGridPaint,
+      );
+    }
+  }
+
+  double _mapX(int t, int now, int window, double width) {
+    final minT = now - window;
+    final ratio = (t - minT) / window;
+    return ratio * width;
+  }
+
+  double _mapY(double confidence, double height) {
+    // Inverted: 100 confidence (awake) = top, 0 confidence (deep sleep) = bottom
+    final ratio = confidence / 100.0;
+    return ratio * height;
+  }
+
+  @override
+  bool shouldRepaint(covariant ModernSleepChartPainter oldDelegate) {
+    return oldDelegate.history != history ||
+        oldDelegate.segments != segments ||
+        oldDelegate.nowMillis != nowMillis;
+  }
+}
+
+class EnvironmentChartPainter extends CustomPainter {
+  final List<Map<String, dynamic>> history; // expects keys: 't' (millis), 'l' (light 0-100), 'm' (motion 0-100)
+  final int nowMillis;
+  final int windowMillis;
+
+  EnvironmentChartPainter({
+    required this.history,
+    required this.nowMillis,
+    required this.windowMillis,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final left = 60.0;
+    final right = 10.0;
+    final top = 10.0;
+    final bottom = 30.0;
+    final w = size.width - left - right;
+    final h = size.height - top - bottom;
+
+    // Background
+    final bg = Paint()..color = const Color(0xFF0A0E21);
+    canvas.drawRect(Offset.zero & size, bg);
+
+    // Grid
+    final gridPaint = Paint()
+      ..color = Colors.white.withOpacity(0.1)
+      ..strokeWidth = 1;
+    for (int i = 0; i <= 4; i++) {
+      final y = top + h * (i / 4);
+      canvas.drawLine(Offset(left, y), Offset(left + w, y), gridPaint);
+    }
+
+    // High-light region shading (>=70)
+    final yHighStart = top + h * (70 / 100);
+    final highPaint = Paint()..color = const Color(0xFFFFC107).withOpacity(0.08);
+    canvas.drawRect(Rect.fromLTWH(left, yHighStart, w, top + h - yHighStart), highPaint);
+
+    // Prepare points
+    final minT = nowMillis - windowMillis;
+    final pts = history.where((e) => (e['t'] as int) >= minT).toList()
+      ..sort((a, b) => (a['t'] as int).compareTo(b['t'] as int));
+
+    // Light line
+    final lightPaint = Paint()
+      ..color = const Color(0xFFFFC107)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    final lightPath = Path();
+    bool lightFirst = true;
+    for (final p in pts) {
+      final t = p['t'] as int;
+      final l = (p['l'] as int?) ?? 0;
+      final x = left + _mapX(t, nowMillis, windowMillis, w);
+      final y = top + _mapY(l.toDouble(), h);
+      if (x < left) continue;
+      if (lightFirst) {
+        lightPath.moveTo(x, y);
+        lightFirst = false;
+      } else {
+        lightPath.lineTo(x, y);
+      }
+    }
+    if (!lightFirst) canvas.drawPath(lightPath, lightPaint);
+
+    // Motion line
+    final motionPaint = Paint()
+      ..color = const Color(0xFFFF9800)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    final motionPath = Path();
+    bool motionFirst = true;
+    for (final p in pts) {
+      final t = p['t'] as int;
+      final m = (p['m'] as int?) ?? 0;
+      final x = left + _mapX(t, nowMillis, windowMillis, w);
+      final y = top + _mapY(m.toDouble(), h);
+      if (x < left) continue;
+      if (motionFirst) {
+        motionPath.moveTo(x, y);
+        motionFirst = false;
+      } else {
+        motionPath.lineTo(x, y);
+      }
+    }
+    if (!motionFirst) canvas.drawPath(motionPath, motionPaint);
+
+    // Y-axis labels
+    final labelStyle = TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 10);
+    for (int i = 0; i <= 4; i++) {
+      final val = (100 - i * 25).toString();
+      final tp = TextPainter(
+        text: TextSpan(text: val, style: labelStyle),
+        textDirection: TextDirection.ltr,
+      );
+      tp.layout();
+      final y = top + h * (i / 4);
+      tp.paint(canvas, Offset(left - tp.width - 6, y - tp.height / 2));
+    }
+
+    // Time labels
+    for (int i = 0; i <= 4; i++) {
+      final t = nowMillis - windowMillis + ((windowMillis / 4) * i).toInt();
+      final dt = DateTime.fromMillisecondsSinceEpoch(t);
+      final label = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      final tp = TextPainter(
+        text: TextSpan(text: label, style: labelStyle),
+        textDirection: TextDirection.ltr,
+      );
+      tp.layout();
+      final x = left + w * (i / 4);
+      tp.paint(canvas, Offset(x - tp.width / 2, top + h + 6));
+    }
+  }
+
+  double _mapX(int t, int now, int window, double width) {
+    final minT = now - window;
+    final ratio = (t - minT) / window;
+    return ratio.clamp(0.0, 1.0) * width;
+  }
+
+  double _mapY(double v, double height) {
+    final ratio = (v / 100.0).clamp(0.0, 1.0);
+    return height * ratio;
+  }
+
+  @override
+  bool shouldRepaint(covariant EnvironmentChartPainter oldDelegate) {
+    return oldDelegate.history != history ||
+        oldDelegate.nowMillis != nowMillis ||
+        oldDelegate.windowMillis != windowMillis;
+  }
+}
