@@ -15,21 +15,6 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Flutter Demo',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
       home: const MyHomePage(title: 'Flutter Demo Home Page'),
@@ -39,15 +24,6 @@ class MyApp extends StatelessWidget {
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
 
   final String title;
 
@@ -60,8 +36,14 @@ class _MyHomePageState extends State<MyHomePage> {
   static const _events = EventChannel('sleep_api/events');
 
   StreamSubscription? _sub;
-  String _status = 'Idle';
+  String _status = 'Initializing...';
   final List<String> _logs = <String>[];
+  int? _currentConfidence;
+  int? _currentMotion;
+  int? _currentLight;
+  DateTime? _lastUpdate;
+  final List<Map<String, dynamic>> _segments = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _classifyHistory = <Map<String, dynamic>>[];
 
   Future<void> _ensurePermission() async {
     final has = await _method.invokeMethod<bool>('checkPermission');
@@ -78,8 +60,31 @@ class _MyHomePageState extends State<MyHomePage> {
     _sub ??= _events.receiveBroadcastStream().listen((event) {
       setState(() {
         _logs.insert(0, event.toString());
-        if (_logs.length > 50) _logs.removeLast();
-        _status = 'Receiving events';
+        if (_logs.length > 100) _logs.removeLast();
+        _status = 'รับข้อมูลแบบเรียลไทม์';
+        if (event is Map) {
+          final map = Map<String, dynamic>.from(event);
+          final type = map['type'] as String?;
+          if (type == 'classify') {
+            _currentConfidence = map['confidence'] as int?;
+            _currentMotion = map['motion'] as int?;
+            _currentLight = map['light'] as int?;
+            final ts = map['timestampMillis'] as int?;
+            if (ts != null) {
+              _lastUpdate = DateTime.fromMillisecondsSinceEpoch(ts);
+              _classifyHistory.insert(0, { 't': ts, 'c': _currentConfidence ?? 0 });
+              // keep only last 6 hours of points and cap the list
+              final cutoff = DateTime.now().millisecondsSinceEpoch - const Duration(hours: 6).inMilliseconds;
+              _classifyHistory.removeWhere((e) => (e['t'] as int) < cutoff);
+              if (_classifyHistory.length > 1000) {
+                _classifyHistory.removeRange(1000, _classifyHistory.length);
+              }
+            }
+          } else if (type == 'segment') {
+            _segments.insert(0, map);
+            if (_segments.length > 20) _segments.removeLast();
+          }
+        }
       });
     }, onError: (e) {
       setState(() => _status = 'Error: $e');
@@ -91,6 +96,18 @@ class _MyHomePageState extends State<MyHomePage> {
     await _sub?.cancel();
     _sub = null;
     setState(() => _status = 'Stopped');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_start);
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
   }
 
   @override
@@ -111,48 +128,106 @@ class _MyHomePageState extends State<MyHomePage> {
         // the App.build method, and use it to set our appbar title.
         title: Text(widget.title),
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      body: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('Status: $_status'),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ElevatedButton(
-                  onPressed: _start,
-                  child: const Text('Start Sleep Tracking'),
+            Text('สถานะ: ' + _status, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('กราฟการนอนแบบเรียลไทม์', style: TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 220,
+                      width: double.infinity,
+                      child: CustomPaint(
+                        painter: SleepChartPainter(
+                          history: _classifyHistory,
+                          segments: _segments,
+                          nowMillis: DateTime.now().millisecondsSinceEpoch,
+                          windowMillis: const Duration(hours: 6).inMilliseconds,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Text('ความมั่นใจ: ' + (_currentConfidence?.toString() ?? '-')),
+                        const SizedBox(width: 16),
+                        Text('การเคลื่อนไหว: ' + (_currentMotion?.toString() ?? '-')),
+                        const SizedBox(width: 16),
+                        Text('แสง: ' + (_currentLight?.toString() ?? '-')),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(_lastUpdate == null ? '' : 'อัปเดต: ' + _lastUpdate!.toLocal().toString(), overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                OutlinedButton(
-                  onPressed: _stop,
-                  child: const Text('Stop'),
-                ),
-              ],
+              ),
             ),
             const SizedBox(height: 16),
-            const Text('Events (latest first):'),
+            const Text('ช่วงการนอนล่าสุด (Segments)'),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 140,
+              child: _segments.isEmpty
+                  ? const Center(child: Text('ยังไม่มีข้อมูลช่วงการนอน'))
+                  : ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _segments.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (ctx, i) {
+                        final seg = _segments[i];
+                        final start = DateTime.fromMillisecondsSinceEpoch((seg['startMillis'] as int?) ?? 0).toLocal();
+                        final end = DateTime.fromMillisecondsSinceEpoch((seg['endMillis'] as int?) ?? 0).toLocal();
+                        final status = seg['status']?.toString() ?? '-';
+                        return Container(
+                          width: 220,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Theme.of(context).dividerColor),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('ช่วงการนอน', style: TextStyle(fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 8),
+                              Text('เริ่ม: ' + start.toString()),
+                              Text('สิ้นสุด: ' + end.toString()),
+                              Text('สถานะ: ' + status),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 16),
+            const Text('เหตุการณ์ล่าสุด (ดีบัก)'),
             const SizedBox(height: 8),
             Expanded(
-              child: ListView.builder(
-                itemCount: _logs.length,
-                itemBuilder: (ctx, i) => Text(_logs[i]),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: ListView.builder(
+                  itemCount: _logs.length,
+                  itemBuilder: (ctx, i) => Text(_logs[i]),
+                ),
               ),
             ),
           ],
@@ -160,5 +235,118 @@ class _MyHomePageState extends State<MyHomePage> {
       ),
       // no FAB
     );
+  }
+}
+
+class SleepChartPainter extends CustomPainter {
+  final List<Map<String, dynamic>> history; // [{'t': millis, 'c': 0-100}]
+  final List<Map<String, dynamic>> segments; // segment maps with startMillis/endMillis
+  final int nowMillis;
+  final int windowMillis;
+
+  SleepChartPainter({
+    required this.history,
+    required this.segments,
+    required this.nowMillis,
+    required this.windowMillis,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bg = Paint()..color = const Color(0xFFF7F7F7);
+    canvas.drawRect(Offset.zero & size, bg);
+
+    final axisPaint = Paint()
+      ..color = const Color(0xFFD0D0D0)
+      ..strokeWidth = 1;
+
+    // Axes
+    canvas.drawLine(Offset(0, size.height - 20), Offset(size.width, size.height - 20), axisPaint);
+    canvas.drawLine(Offset(40, 0), Offset(40, size.height), axisPaint);
+
+    // Y labels (0, 50, 100)
+    final textPainter = (String s) {
+      final tp = TextPainter(
+        text: TextSpan(text: s, style: const TextStyle(color: Colors.black54, fontSize: 10)),
+        textDirection: TextDirection.ltr,
+      );
+      tp.layout();
+      return tp;
+    };
+    void drawYLabel(double value) {
+      final y = _mapY(value, size.height);
+      final tp = textPainter(value.toInt().toString());
+      tp.paint(canvas, Offset(4, y - tp.height / 2));
+      canvas.drawLine(Offset(40, y), Offset(size.width, y), axisPaint..color = const Color(0xFFE9E9E9));
+    }
+    drawYLabel(100);
+    drawYLabel(50);
+    drawYLabel(0);
+
+    // Shade sleep segments
+    final shade = Paint()..color = const Color(0x332196F3);
+    for (final seg in segments) {
+      final start = (seg['startMillis'] as int?) ?? 0;
+      final end = (seg['endMillis'] as int?) ?? 0;
+      if (end == 0) continue;
+      final x1 = _mapX(start, nowMillis, windowMillis, size.width);
+      final x2 = _mapX(end, nowMillis, windowMillis, size.width);
+      if (x2 < 40 || x1 > size.width) continue;
+      final clamped1 = x1.clamp(40.0, size.width);
+      final clamped2 = x2.clamp(40.0, size.width);
+      canvas.drawRect(Rect.fromLTWH(clamped1, 0, (clamped2 - clamped1).abs(), size.height - 20), shade);
+    }
+
+    // Draw line for confidence
+    final line = Paint()
+      ..color = const Color(0xFF1976D2)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    final path = Path();
+    bool first = true;
+    // iterate history in reverse chronological order already; draw from left to right by time window
+    final minT = nowMillis - windowMillis;
+    final points = history.where((e) => (e['t'] as int) >= minT).toList();
+    points.sort((a, b) => (a['t'] as int).compareTo(b['t'] as int));
+    for (final p in points) {
+      final t = p['t'] as int;
+      final c = (p['c'] as int).clamp(0, 100);
+      final x = _mapX(t, nowMillis, windowMillis, size.width);
+      final y = _mapY(c.toDouble(), size.height);
+      if (x < 40) continue;
+      if (first) {
+        path.moveTo(x, y);
+        first = false;
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    if (!first) canvas.drawPath(path, line);
+
+    // current time marker
+    final marker = Paint()
+      ..color = const Color(0xFFEF5350)
+      ..strokeWidth = 1.5;
+    final xNow = _mapX(nowMillis, nowMillis, windowMillis, size.width);
+    canvas.drawLine(Offset(xNow, 0), Offset(xNow, size.height - 20), marker);
+  }
+
+  double _mapX(int t, int now, int window, double width) {
+    final minT = now - window;
+    final ratio = (t - minT) / window;
+    return 40 + ratio * (width - 40);
+  }
+
+  double _mapY(double confidence, double height) {
+    final chartHeight = height - 20; // bottom padding for x-axis
+    final ratio = 1.0 - (confidence / 100.0);
+    return ratio * chartHeight;
+  }
+
+  @override
+  bool shouldRepaint(covariant SleepChartPainter oldDelegate) {
+    return oldDelegate.history != history ||
+        oldDelegate.segments != segments ||
+        oldDelegate.nowMillis != nowMillis;
   }
 }
