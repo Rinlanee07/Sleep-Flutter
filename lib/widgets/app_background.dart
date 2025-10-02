@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 
 
 /// สร้าง background หลักของการใช้งาน
+/// AppBackground widget (ใช้โค้ดของคุณ แต่รวมไว้ในไฟล์เดียวเพื่อให้รันได้)
 class AppBackground extends StatelessWidget {
   final Widget child;
-  final double blurAmount; // เพิ่มพารามิเตอร์สำหรับปรับระดับเบลอ
+  final double blurAmount;
 
   const AppBackground({
     super.key,
     required this.child,
-    this.blurAmount = 80.0, // ค่าเบลอเริ่มต้น
+    this.blurAmount = 20.0,
   });
 
   @override
@@ -18,35 +19,34 @@ class AppBackground extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Gradient หลักโทนม่วง–ส้ม–ชมพู–แดง
         Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color(0xFF6A00F4), // ม่วง
-                Color(0xFFFF6A00), // ส้ม
-                Color(0xFFFF4D8D), // ชมพู
-                Color(0xFFFF0033), // แดง
+                Color.fromARGB(209, 22, 11, 37),
+                Color.fromARGB(255, 107, 74, 151),
+                Color.fromARGB(192, 50, 29, 102),
+                Color.fromARGB(198, 25, 20, 36),
               ],
               stops: [0.1, 0.4, 0.7, 1.0],
             ),
           ),
         ),
 
-        // Layer เบลอ
+        // BackdropFilter ต้องมี child เพื่อให้ทำงาน — ใช้ Container โปร่งใส
         BackdropFilter(
           filter: ImageFilter.blur(
             sigmaX: blurAmount,
             sigmaY: blurAmount,
           ),
           child: Container(
-            color: const Color.fromARGB(0, 161, 0, 0), // ให้สีโปร่งใสเพื่อเห็นพื้นหลังผ่าน
+            color: Colors.transparent,
           ),
         ),
 
-        // เนื้อหาแอป
+        // เนื้อหาแอป (AppBar / body) จะมาทับด้านบน
         child,
       ],
     );
