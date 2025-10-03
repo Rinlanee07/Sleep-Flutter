@@ -6,6 +6,8 @@ import 'widgets/custom_bottom_bar.dart'; // <-- ตรวจสอบว่า�
 import 'presentation/home_page/home_page.dart';
 // นำเข้า SleepTrackerPage เพื่อใช้กับแท็บ Stats
 import 'presentation/sleep_tracker/sleep_tracker.dart';
+import 'presentation/setalarm_sleep/setalarm_sleep.dart';
+import 'presentation/alarm/alarm_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -40,12 +42,12 @@ class _HomeScreenState extends State<HomeScreen> {
   // index 1 = Notifications (ตัวอย่าง)
   // index 2 = Music (ตัวอย่าง)
   // index 3 = Stats (ตัวอย่าง)
-  static const List<Widget> _pages = [
+  final List<Widget> _pages = [
     // เมื่อเลือกปุ่ม Dashboard ใน CustomBottomBar (index 0)
     // จะเปลี่ยน _currentIndex เป็น 0 และแสดง HomePage ที่นี่
     HomePage(),
-    Center(child: Text('Notifications', style: TextStyle(fontSize: 28, color: Colors.white))),
-    
+    AlarmPage(),
+    AddAlarmPage(),
     // Stats tab → แสดงหน้า sleep analysis
     SleepTrackerPage(),
   ];
