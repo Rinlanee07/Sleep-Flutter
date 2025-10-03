@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
-import 'dart:ui';
 import 'widgets/app_background.dart';
 // ถ้าไฟล์ bottombar ของคุณชื่อ/ที่ตั้งต่างออกไป ให้แก้ path ตรงนี้
 import 'widgets/custom_bottom_bar.dart'; // <-- ตรวจสอบว่าไฟล์นี้มี class CustomBottomBar
+// นำเข้า HomePage ที่เราสร้างไว้ เพื่อให้ tab Dashboard แสดงหน้านี้
+import 'presentation/home_page/home_page.dart';
+// นำเข้า SleepTrackerPage เพื่อใช้กับแท็บ Stats
+import 'presentation/sleep_tracker/sleep_tracker.dart';
 
 void main() {
   runApp(const MyApp());
@@ -29,15 +32,22 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> {         
   int _currentIndex = 0;
 
   // ตัวอย่างเนื้อหาแบบง่าย ๆ สำหรับแต่ละ index
+  // index 0 = Dashboard → ให้แสดง HomePage
+  // index 1 = Notifications (ตัวอย่าง)
+  // index 2 = Music (ตัวอย่าง)
+  // index 3 = Stats (ตัวอย่าง)
   static const List<Widget> _pages = [
-    Center(child: Text('Sleep', style: TextStyle(fontSize: 28, color: Colors.white))),
+    // เมื่อเลือกปุ่ม Dashboard ใน CustomBottomBar (index 0)
+    // จะเปลี่ยน _currentIndex เป็น 0 และแสดง HomePage ที่นี่
+    HomePage(),
     Center(child: Text('Notifications', style: TextStyle(fontSize: 28, color: Colors.white))),
-    Center(child: Text('Music', style: TextStyle(fontSize: 28, color: Colors.white))),
-    Center(child: Text('Stats', style: TextStyle(fontSize: 28, color: Colors.white))),
+    
+    // Stats tab → แสดงหน้า sleep analysis
+    SleepTrackerPage(),
   ];
 
   @override
@@ -48,14 +58,9 @@ class _HomeScreenState extends State<HomeScreen> {
         // โปร่งใสเพื่อเห็น background
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: const Text('App Sleep'),
-          centerTitle: true,
-        ),
 
-        // แสดงเนื้อหา ตามหน้าที่เลือก (สามารถแก้เป็น widget จริงได้)
+        // แสดงเนื้อหาตาม tab ที่เลือกจาก CustomBottomBar
+        // _currentIndex จะถูกอัปเดตใน onTap ด้านล่าง
         body: SafeArea(
           child: _pages[_currentIndex],
         ),
@@ -66,6 +71,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: CustomBottomBar(
             currentIndex: _currentIndex,
             onTap: (int index) {
+              // เมื่อกดไอคอนที่ bottom bar
+              // index 0 = Dashboard → จะแสดง HomePage ตามที่เรากำหนดใน _pages
+              // index อื่น ๆ เป็นหน้าตัวอย่าง สามารถเปลี่ยนไปเป็นหน้าอื่นได้
               setState(() {
                 _currentIndex = index;
               });
