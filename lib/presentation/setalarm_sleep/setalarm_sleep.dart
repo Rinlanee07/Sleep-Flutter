@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'dart:math';
 
 import '../../widgets/app_background.dart';
+import '../../data/db_provider.dart';
 
-/// หน้าจอ Add Alarm สำหรับตั้งค่าเวลานอนและเวลาปลุก
+/// หน้าจอ "ตั้งเป้าหมายการนอน" — แทนที่ Add Alarm เดิม
 class AddAlarmPage extends StatefulWidget {
   @override
   _AddAlarmPageState createState() => _AddAlarmPageState();
@@ -13,7 +14,7 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
   /// เวลานอน (Bedtime)
   TimeOfDay bedTime = TimeOfDay(hour: 22, minute: 0);
 
-  /// เวลาแจ้งเตือนปลุก (Alarm)
+  /// เวลาตื่น (Alarm)
   TimeOfDay alarmTime = TimeOfDay(hour: 6, minute: 30);
 
   /// วันที่ที่เลือก (ค่าเริ่มต้นเป็นวันที่ปัจจุบัน)
@@ -27,6 +28,9 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
   /// สถานะโหมดแก้ไข
   bool _isEditing = false;
 
+  /// เกณฑ์ (นาที) ว่าถือว่า "ใกล้ถึงเวลานอน"
+  final int _nearBedThresholdMinutes = 30;
+
   @override
   void initState() {
     super.initState();
@@ -35,36 +39,54 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
     _origSelectedDate = selectedDate;
   }
 
-  /// ฟังก์ชันคำนวณช่วงเวลานอน (เวลาระหว่าง Bedtime ถึง Alarm)
+  /// ฟังก์ชันแปลง TimeOfDay เป็น String รูปแบบ 12 ชั่วโมง
+  static String _formatTime(TimeOfDay time) {
+    final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final minute = time.minute.toString().padLeft(2, '0');
+    final period = time.period == DayPeriod.am ? 'am' : 'pm';
+    return '$hour:$minute$period';
+  }
+
+  /// ฟังก์ชันแปลงวันที่เป็นรูปแบบอ่านง่าย (เช่น 15 ม.ค. 2025)
+  String _formatDateReadable(DateTime d) {
+    const monthNames = [
+      'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+      'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+    ];
+    return '${d.day} ${monthNames[d.month - 1]} ${d.year}';
+  }
+
+  /// คำนวณช่วงเวลานอน (Bedtime → Alarm)
   String getSleepDuration() {
     final bedMinutes = bedTime.hour * 60 + bedTime.minute;
     final alarmMinutes = alarmTime.hour * 60 + alarmTime.minute;
     int diff = alarmMinutes - bedMinutes;
-    if (diff <= 0) diff += 24 * 60; // กรณีผ่านเที่ยงคืน
+    if (diff <= 0) diff += 24 * 60;
     final hours = diff ~/ 60;
     final minutes = diff % 60;
     return '${hours}h ${minutes}m';
   }
 
-  /// ฟังก์ชันคำนวณเวลาที่เหลือจนถึง Bedtime
-  String getTimeUntilBedtime() {
+  /// คำนวณเวลาที่เหลือจนถึง Bedtime
+  int getMinutesUntilBedtime() {
     final now = DateTime.now();
     final currentMinutes = now.hour * 60 + now.minute;
     final bedMinutes = bedTime.hour * 60 + bedTime.minute;
-
     int diff = bedMinutes - currentMinutes;
-    if (diff < 0) diff += 24 * 60; // กรณีเป็นวันถัดไป
+    if (diff < 0) diff += 24 * 60;
+    return diff;
+  }
 
+  String getTimeUntilBedtime() {
+    final diff = getMinutesUntilBedtime();
     final hours = diff ~/ 60;
     final minutes = diff % 60;
-
     if (hours == 0) {
       return '$minutes นาที';
     }
     return '$hours ชั่วโมง $minutes นาที';
   }
 
-  /// ฟังก์ชันเมื่อกดเลือกเวลา Bedtime (ใช้ showTimePicker ของหน้า parent)
   Future<void> pickBedTime() async {
     final picked = await showTimePicker(
       context: context,
@@ -87,7 +109,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
     }
   }
 
-  /// ฟังก์ชันเมื่อกดเลือกเวลา Alarm
   Future<void> pickAlarmTime() async {
     final picked = await showTimePicker(
       context: context,
@@ -110,21 +131,18 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
     }
   }
 
-  /// ฟังก์ชันเมื่อเลือกวันที่จาก DateSelector
   void onDateChanged(DateTime newDate) {
     setState(() {
       selectedDate = newDate;
     });
   }
 
-  /// Callback เมื่อลากปรับเวลา Bedtime
   void onBedTimeChanged(TimeOfDay newTime) {
     setState(() {
       bedTime = newTime;
     });
   }
 
-  /// Callback เมื่อลากปรับเวลา Alarm
   void onAlarmTimeChanged(TimeOfDay newTime) {
     setState(() {
       alarmTime = newTime;
@@ -132,7 +150,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
   }
 
   void _enterEditMode() {
-    // เก็บค่าเดิมไว้สำหรับยกเลิก
     _origBedTime = bedTime;
     _origAlarmTime = alarmTime;
     _origSelectedDate = selectedDate;
@@ -143,7 +160,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
 
   void _cancelEdit() {
     setState(() {
-      // คืนค่าเริ่มต้นก่อนแก้ไข
       bedTime = _origBedTime;
       alarmTime = _origAlarmTime;
       selectedDate = _origSelectedDate;
@@ -152,41 +168,108 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
   }
 
   Future<void> _confirmAndSave() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('ยืนยันการบันทึก'),
-        content: const Text('ต้องการบันทึกการตั้งค่านี้ใช่หรือไม่?'),
-        actions: [
-          TextButton(
-            child: const Text('ยกเลิก'),
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          ElevatedButton(
-            child: const Text('ยืนยัน'),
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('ยืนยันเป้าหมายการนอน'),
+      content: Text(
+        'คุณตั้งเป้าหมายจะนอน ${_formatTime(bedTime)} ถึง ${_formatTime(alarmTime)}\n'
+        'ในวันที่ ${_formatDateReadable(selectedDate)}\n\n'
+        'ต้องการบันทึกเป้าหมายนี้ใช่หรือไม่?',
       ),
-    );
+      actions: [
+        TextButton(
+          child: const Text('ยกเลิก'),
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurpleAccent),
+          child: const Text('บันทึกเป้าหมาย'),
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    ),
+  );
 
-    if (confirmed == true) {
-      // ส่งกลับข้อมูลและปิดหน้า (ตามพฤติกรรมเดิม)
+  if (confirmed == true) {
+    try {
+      // === 1. แปลงข้อมูลให้เป็นรูปแบบที่ฐานข้อมูลต้องการ ===
+      final startDateTime = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day,
+        bedTime.hour,
+        bedTime.minute,
+      );
+
+      // คำนวณเวลาตื่น (ถ้า alarmTime < bedTime → เป็นวันถัดไป)
+      DateTime endDateTime = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day,
+        alarmTime.hour,
+        alarmTime.minute,
+      );
+
+      if (endDateTime.isBefore(startDateTime)) {
+        endDateTime = endDateTime.add(const Duration(days: 1));
+      }
+
+      final durationMinutes = endDateTime.difference(startDateTime).inMinutes;
+
+      // === 2. สร้าง record สำหรับบันทึกลง sleep_sessions ===
+      final sleepSession = {
+        'id': DBProvider.instance.newId(),
+        'user_id': 'default_user', // หรือใช้ user ID จริงถ้ามีระบบ login
+        'start_ts': startDateTime.toUtc().toIso8601String(),
+        'end_ts': endDateTime.toUtc().toIso8601String(),
+        'duration_minutes': durationMinutes,
+        'source': 'manual_goal', // ระบุว่าเป็นเป้าหมายที่ตั้งเอง
+        'notes': 'เป้าหมายการนอน',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
+
+      // === 3. บันทึกลงฐานข้อมูล ===
+      final sessionId = await DBProvider.instance.insertSleepSession(sleepSession);
+
+      // === 4. แสดงผลสำเร็จ + ปิดหน้า ===
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('บันทึกเป้าหมายการนอนเรียบร้อย! (ID: $sessionId)')),
+        );
+      }
+
+      // ส่งข้อมูลกลับไปยังหน้าก่อน (ถ้ายังต้องการ)
       Navigator.pop(context, {
         'bedTime': bedTime,
         'alarmTime': alarmTime,
         'date': selectedDate,
+        'sleepDuration': getSleepDuration(),
+        'sessionId': sessionId,
       });
-    } else {
-      // หากยืนยันไม่ผ่าน ให้ยังอยู่ในโหมดแก้ไข (หรือจะเปลี่ยนตามต้องการ)
-      setState(() {
-        _isEditing = true;
-      });
+
+    } catch (e) {
+      // จัดการ error
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('บันทึกไม่สำเร็จ: $e')),
+        );
+      }
+      // ไม่ปิดหน้า ให้ผู้ใช้ลองใหม่
     }
+  } else {
+    setState(() {
+      _isEditing = true;
+    });
   }
+}
 
   @override
   Widget build(BuildContext context) {
+    final minutesUntilBed = getMinutesUntilBedtime();
+    final isNearBed = minutesUntilBed <= _nearBedThresholdMinutes;
+
     return AppBackground(
       blurAmount: 20.0,
       child: Scaffold(
@@ -196,7 +279,7 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
-          title: const Text('Add Alarm'),
+          title: const Text('ตั้งเป้าหมายการนอน'), // เปลี่ยนชื่อ
         ),
         body: SafeArea(
           child: SingleChildScrollView(
@@ -205,15 +288,11 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
               children: [
                 const SizedBox(height: 12),
 
-                const SizedBox(height: 12),
-
-                /// เวลา Bedtime และ Alarm พร้อมไอคอน (เหมือนเดิม)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 8),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      /// Bedtime ตรงซ้าย (ยังคงสามารถกดเลือกเวลาได้ แต่ถ้าต้องการให้กดเลือกได้เฉพาะตอนแก้ไข ให้เช็ค _isEditing ก่อน)
                       InkWell(
                         onTap: _isEditing ? pickBedTime : null,
                         child: Column(
@@ -238,8 +317,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                           ],
                         ),
                       ),
-
-                      /// Alarm ตรงขวา
                       InkWell(
                         onTap: _isEditing ? pickAlarmTime : null,
                         child: Column(
@@ -269,7 +346,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
 
                 const SizedBox(height: 16),
 
-                /// วงกลมสำหรับแสดง Dialtime พร้อมการลาก
                 Center(
                   child: SizedBox(
                     width: 320,
@@ -286,7 +362,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                           onRequestPickBedTime: _isEditing ? pickBedTime : null,
                           onRequestPickAlarmTime: _isEditing ? pickAlarmTime : null,
                         ),
-                        /// Text แสดงระยะเวลานอนตรงกลางวงกลม
                         Text(
                           getSleepDuration(),
                           style: const TextStyle(
@@ -302,7 +377,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
 
                 const SizedBox(height: 12),
 
-                /// ปุ่มแก้ไข / บันทึก / ยกเลิก (แสดงตามสถานะ)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: _isEditing
@@ -317,9 +391,9 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                             ),
                             const SizedBox(width: 16),
                             ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurpleAccent),
                               icon: const Icon(Icons.check),
-                              label: const Text('บันทึก'),
+                              label: const Text('บันทึกเป้าหมาย'),
                               onPressed: _confirmAndSave,
                             ),
                           ],
@@ -327,14 +401,13 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                       : ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(backgroundColor: Colors.blueAccent),
                           icon: const Icon(Icons.edit),
-                          label: const Text('แก้ไข'),
+                          label: const Text('แก้ไขเป้าหมาย'),
                           onPressed: _enterEditMode,
                         ),
                 ),
 
                 const SizedBox(height: 24),
 
-                /// ปฏิทิน (DateSelector) — ย้ายมาอยู่ใต้วงกลมตามคำขอ
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: DateSelector(
@@ -342,9 +415,6 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                     onDateChanged: (d) {
                       if (_isEditing) {
                         onDateChanged(d);
-                      } else {
-                        // ถ้าต้องการให้เปลี่ยนวันที่ได้เฉพาะในโหมดแก้ไข ให้ ignore เมื่อไม่ได้แก้ไข
-                        // ผมเลือกให้เปลี่ยนได้เฉพาะเมื่อ _isEditing == true
                       }
                     },
                   ),
@@ -352,7 +422,7 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
 
                 const SizedBox(height: 24),
 
-                /// ข้อมูลเพิ่มเติมเกี่ยวกับการนอน
+                /// ปรับหัวข้อให้ชัดว่าเป็น "เป้าหมาย"
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 32),
                   padding: const EdgeInsets.all(20),
@@ -366,10 +436,10 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.timer, color: Colors.blueAccent, size: 20),
+                          Icon(Icons.flag, color: Colors.blueAccent, size: 20),
                           const SizedBox(width: 8),
                           Text(
-                            'เวลาการนอนที่คาดหวัง',
+                            'เป้าหมายการนอน',
                             style: TextStyle(
                               color: Colors.white70,
                               fontSize: 14,
@@ -392,7 +462,7 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                           Icon(Icons.access_time, color: Colors.orangeAccent, size: 20),
                           const SizedBox(width: 8),
                           Text(
-                            'ใกล้ถึงเวลานอนอีก',
+                            'เหลือเวลาจนถึงเวลานอน',
                             style: TextStyle(
                               color: Colors.white70,
                               fontSize: 14,
@@ -414,6 +484,18 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
                 ),
 
                 const SizedBox(height: 20),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: SleepTrackerPanel(
+                    bedTime: bedTime,
+                    isNearBed: isNearBed,
+                    minutesUntilBed: minutesUntilBed,
+                    onOpenEarly: () {},
+                  ),
+                ),
+
+                const SizedBox(height: 20),
               ],
             ),
           ),
@@ -421,17 +503,10 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
       ),
     );
   }
-
-  /// ฟังก์ชันแปลง TimeOfDay เป็น String รูปแบบ 12 ชั่วโมง
-  static String _formatTime(TimeOfDay time) {
-    final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
-    final minute = time.minute.toString().padLeft(2, '0');
-    final period = time.period == DayPeriod.am ? 'am' : 'pm';
-    return '$hour:$minute$period';
-  }
 }
 
-/// วิดเจ็ตสำหรับเลือกวันที่ (ค่าเริ่มต้นเป็น initialDate)
+// =============== วิดเจ็ตที่เหลือ (เหมือนเดิม แต่รวมไว้ให้ครบไฟล์) ===============
+
 class DateSelector extends StatefulWidget {
   final DateTime initialDate;
   final ValueChanged<DateTime> onDateChanged;
@@ -533,17 +608,12 @@ class _DateSelectorState extends State<DateSelector> {
   }
 }
 
-/// วิดเจ็ตสำหรับแสดงวงกลม Dialtime พร้อมการลากเพื่อปรับเวลา
 class SleepDial extends StatefulWidget {
   final TimeOfDay bedTime;
   final TimeOfDay alarmTime;
   final Function(TimeOfDay) onBedTimeChanged;
   final Function(TimeOfDay) onAlarmTimeChanged;
-
-  /// ถ้า editable = false จะไม่รับ gesture / tap เพื่อแก้ไข
   final bool editable;
-
-  /// callbacks ถ้าอยากเปิด time picker แยก (เรียกจาก parent)
   final VoidCallback? onRequestPickBedTime;
   final VoidCallback? onRequestPickAlarmTime;
 
@@ -563,7 +633,7 @@ class SleepDial extends StatefulWidget {
 }
 
 class _SleepDialState extends State<SleepDial> {
-  String? _draggingHandle; // 'bed' หรือ 'alarm'
+  String? _draggingHandle;
 
   int _timeToMinutes(TimeOfDay t) => t.hour * 60 + t.minute;
 
@@ -578,18 +648,12 @@ class _SleepDialState extends State<SleepDial> {
 
     final center = Offset(size.width / 2, size.height / 2);
     final position = details.localPosition - center;
-
-    // คำนวณมุมจากตำแหน่งที่สัมผัส
     double angle = atan2(position.dy, position.dx);
-    // ปรับมุมให้ 0 อยู่บน
     angle = angle + pi / 2;
     if (angle < 0) angle += 2 * pi;
 
     int minutes = ((angle / (2 * pi)) * 24 * 60).round();
-
-    // ปัดเป็น 15 นาทีเพื่อให้ลากได้ง่าย
     minutes = (minutes / 15).round() * 15;
-
     final newTime = _minutesToTime(minutes);
 
     if (_draggingHandle == 'bed') {
@@ -604,17 +668,13 @@ class _SleepDialState extends State<SleepDial> {
 
     final center = Offset(size.width / 2, size.height / 2);
     final position = details.localPosition - center;
-
     double angle = atan2(position.dy, position.dx);
 
-    // คำนวณระยะห่างจาก handle แต่ละตัว
     double bedDiff = (angle - bedAngle).abs();
     if (bedDiff > pi) bedDiff = 2 * pi - bedDiff;
-
     double alarmDiff = (angle - alarmAngle).abs();
     if (alarmDiff > pi) alarmDiff = 2 * pi - alarmDiff;
 
-    // เลือก handle ที่ใกล้ที่สุด
     if (bedDiff < alarmDiff && bedDiff < 0.3) {
       _draggingHandle = 'bed';
     } else if (alarmDiff < 0.3) {
@@ -647,8 +707,6 @@ class _SleepDialState extends State<SleepDial> {
                 size: size,
                 painter: _SleepDialPainter(startAngle, sweepAngle),
               ),
-
-              /// ไอคอนเตียง (Bedtime) — ถ้า editable ให้เป็นสีชัดและตอบสนองการแตะ
               Positioned(
                 left: size.width / 2 + (size.width / 2 - 40) * cos(startAngle) - 18,
                 top: size.height / 2 + (size.height / 2 - 40) * sin(startAngle) - 18,
@@ -668,8 +726,6 @@ class _SleepDialState extends State<SleepDial> {
                   ),
                 ),
               ),
-
-              /// ไอคอนกระดิ่ง (Alarm)
               Positioned(
                 left: size.width / 2 + (size.width / 2 - 40) * cos(startAngle + sweepAngle) - 18,
                 top: size.height / 2 + (size.height / 2 - 40) * sin(startAngle + sweepAngle) - 18,
@@ -708,20 +764,17 @@ class _SleepDialPainter extends CustomPainter {
     final center = size.center(Offset.zero);
     final radius = size.width / 2 - 40;
 
-    /// วาดวงกลมพื้นหลัง
     final bgPaint = Paint()
       ..color = Colors.grey.shade900
       ..style = PaintingStyle.fill;
     canvas.drawCircle(center, radius, bgPaint);
 
-    /// วาดวงกลม track สีเทา
     final trackPaint = Paint()
       ..color = Colors.grey.shade800
       ..style = PaintingStyle.stroke
       ..strokeWidth = 35;
     canvas.drawCircle(center, radius, trackPaint);
 
-    /// วาดส่วนของเวลานอน (สีม่วงไล่เฉดไปชมพู)
     final sleepPaint = Paint()
       ..shader = LinearGradient(
         colors: [
@@ -731,7 +784,7 @@ class _SleepDialPainter extends CustomPainter {
         ],
       ).createShader(Rect.fromCircle(center: center, radius: radius))
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
+      ..strokeCap = StrokeCap.round  
       ..strokeWidth = 35;
 
     canvas.drawArc(
@@ -742,7 +795,6 @@ class _SleepDialPainter extends CustomPainter {
       sleepPaint,
     );
 
-    /// วาดเครื่องหมายเวลาบนวงกลม (12, 3, 6, 9 นาฬิกา)
     _drawTimeMarkers(canvas, center, radius);
   }
 
@@ -767,7 +819,6 @@ class _SleepDialPainter extends CustomPainter {
       final angle = marker['angle'] as double;
       final label = marker['label'] as String;
 
-      // วาดเส้นเครื่องหมาย
       final startPoint = Offset(
         center.dx + (radius + 5) * cos(angle),
         center.dy + (radius + 5) * sin(angle),
@@ -778,7 +829,6 @@ class _SleepDialPainter extends CustomPainter {
       );
       canvas.drawLine(startPoint, endPoint, markerPaint);
 
-      // วาดตัวเลข
       textPainter.text = TextSpan(
         text: label,
         style: TextStyle(
@@ -801,4 +851,307 @@ class _SleepDialPainter extends CustomPainter {
   bool shouldRepaint(covariant _SleepDialPainter oldDelegate) {
     return oldDelegate.startAngle != startAngle || oldDelegate.sweepAngle != sweepAngle;
   }
+}
+
+class SleepTrackerPanel extends StatefulWidget {
+  final TimeOfDay bedTime;
+  final bool isNearBed;
+  final int minutesUntilBed;
+  final VoidCallback? onOpenEarly;
+
+  const SleepTrackerPanel({
+    Key? key,
+    required this.bedTime,
+    required this.isNearBed,
+    required this.minutesUntilBed,
+    this.onOpenEarly,
+  }) : super(key: key);
+
+  @override
+  State<SleepTrackerPanel> createState() => _SleepTrackerPanelState();
+}
+
+class _SleepTrackerPanelState extends State<SleepTrackerPanel> with SingleTickerProviderStateMixin {
+  bool _expanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = widget.isNearBed;
+  }
+
+  @override
+  void didUpdateWidget(covariant SleepTrackerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isNearBed != oldWidget.isNearBed) {
+      setState(() {
+        _expanded = widget.isNearBed;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      child: _expanded ? _buildExpanded(context) : _buildCollapsed(context),
+    );
+  }
+
+  Widget _buildCollapsed(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _expanded = true;
+        });
+        if (widget.onOpenEarly != null) widget.onOpenEarly!();
+      },
+      child: Container(
+        key: const ValueKey('collapsed'),
+        height: 68,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: Colors.black26,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.nightlight_round, color: Colors.white70),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Sleep Tracker',
+                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.isNearBed
+                        ? 'พร้อมแล้ว — เหลือ ${widget.minutesUntilBed} นาที'
+                        : 'ใกล้ถึงเวลานอนอีก ${widget.minutesUntilBed} นาที',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.keyboard_arrow_up, color: Colors.white70),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpanded(BuildContext context) {
+    return Container(
+      key: const ValueKey('expanded'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black45,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.nightlight_round, color: Colors.white70),
+              const SizedBox(width: 10),
+              const Text('Sleep Tracker',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const Spacer(),
+              Text('เวลาเข้านอน ${_formatTime(widget.bedTime)}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white70),
+                onPressed: () {
+                  setState(() {
+                    _expanded = false;
+                  });
+                },
+              )
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _smallStat('คาดว่าจะนอน', '7h 30m'),
+              _smallStat('คุณภาพ', 'ดี'),
+              _smallStat('ตื่นแล้ว', '1 ครั้ง'),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            height: 120,
+            child: Card(
+              color: Colors.black26,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: CustomPaint(
+                  painter: _MockSleepChartPainter(),
+                  child: Container(),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            height: 80,
+            child: Row(
+              children: [
+                Expanded(child: _smallBar('หลับลึก', 0.5)),
+                const SizedBox(width: 8),
+                Expanded(child: _smallBar('หลับตื้น', 0.3)),
+                const SizedBox(width: 8),
+                Expanded(child: _smallBar('ตื่น', 0.2)),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white12),
+                    backgroundColor: Colors.transparent,
+                  ),
+                  icon: const Icon(Icons.share, color: Colors.white70),
+                  label: const Text('แชร์สรุป', style: TextStyle(color: Colors.white70)),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('แชร์ (ยังเป็น mock)')),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurpleAccent),
+                icon: const Icon(Icons.check),
+                label: const Text('เริ่มติดตาม'),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('เริ่มติดตาม (mock)')),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _smallStat(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 6),
+        Text(value, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
+  Widget _smallBar(String label, double ratio) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 6),
+        Expanded(
+          child: LayoutBuilder(builder: (context, constraints) {
+            final totalHeight = constraints.maxHeight;
+            final filled = totalHeight * ratio;
+            return Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                Container(
+                  width: double.infinity,
+                  height: filled,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.deepPurpleAccent.withOpacity(0.8), Colors.pinkAccent.withOpacity(0.8)],
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ),
+      ],
+    );
+  }
+
+  static String _formatTime(TimeOfDay t) {
+    final hour = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+    final minute = t.minute.toString().padLeft(2, '0');
+    final period = t.period == DayPeriod.am ? 'am' : 'pm';
+    return '$hour:$minute$period';
+  }
+}
+
+class _MockSleepChartPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paintBg = Paint()..color = Colors.transparent;
+    canvas.drawRect(Offset.zero & size, paintBg);
+
+    final path = Path();
+    final points = 40;
+    for (int i = 0; i < points; i++) {
+      final x = (i / (points - 1)) * size.width;
+      final y = size.height * (0.4 + 0.5 * sin(i / points * pi * 2) * 0.5);
+      if (i == 0) path.moveTo(x, y);
+      else path.lineTo(x, y);
+    }
+
+    final paintLine = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..shader = LinearGradient(colors: [Colors.deepPurpleAccent, Colors.pinkAccent])
+          .createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+
+    canvas.drawPath(path, paintLine);
+
+    final fillPath = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    final paintFill = Paint()
+      ..style = PaintingStyle.fill
+      ..shader = LinearGradient(
+        colors: [Colors.deepPurpleAccent.withOpacity(0.12), Colors.transparent],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawPath(fillPath, paintFill);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

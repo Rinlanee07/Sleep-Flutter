@@ -8,6 +8,7 @@ import 'presentation/home_page/home_page.dart';
 import 'presentation/sleep_tracker/sleep_tracker.dart';
 import 'presentation/setalarm_sleep/setalarm_sleep.dart';
 import 'presentation/mood_score/MoodScore_page.dart';
+import 'presentation/sleep_goals/sleep_goals.dart';
 
 
 void main() {
