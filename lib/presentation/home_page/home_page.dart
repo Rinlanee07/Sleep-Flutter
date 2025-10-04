@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/app_background.dart';
 import 'widgets/pet_section.dart';
 import 'widgets/menu_section.dart';
+import 'widgets/sleep_chart_section.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -23,21 +24,22 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: Colors.transparent,
         extendBodyBehindAppBar: true,
         body: SafeArea(
-          child: Column(
-            children: [
-              // ส่วนบนจาก pet_section.dart
-              pet_animation(peachColor: _peachColor),
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                // ส่วนบนจาก pet_section.dart
+                pet_animation(peachColor: _peachColor),
 
-              // ส่วนเมนูด้านล่างให้เลื่อน(scroll)ได้
-              Expanded(
-                child: SingleChildScrollView(
-                  child: MenuSection(
-                    backgroundColor: Colors.transparent,
-                    peachColor: _peachColor,
-                  ),
+                // ส่วนกราฟและเปอร์เซ็นต์การนอน
+                SleepChartSection(peachColor: _peachColor),
+
+                // ส่วนเมนูด้านล่าง
+                MenuSection(
+                  backgroundColor: Colors.transparent,
+                  peachColor: _peachColor,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

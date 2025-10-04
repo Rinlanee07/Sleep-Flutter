@@ -16,9 +16,9 @@ class CustomBottomBar extends StatefulWidget {
 
 class _CustomBottomBarState extends State<CustomBottomBar> {
   final List<IconData> icons = [
+    Icons.dashboard,
+    Icons.add_reaction,
     Icons.nights_stay,
-    Icons.notifications_none,
-    Icons.music_note,
     Icons.bar_chart,
   ];
 

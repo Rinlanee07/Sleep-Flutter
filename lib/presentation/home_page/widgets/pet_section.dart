@@ -20,20 +20,10 @@ class pet_animation extends StatelessWidget {
         children: [
           // Back Arrow
           Row(
-            children: [
-              IconButton(
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Colors.brown,
-                  size: 25,
-                ),
-                onPressed: () {},
-              ),
-            ],
           ),
           // Cat image
           Image.asset(
-            'assets/2.png',
+            'assets/images/cat.jpg',
             height: 140,
             fit: BoxFit.contain,
           ),

@@ -7,7 +7,8 @@ import 'presentation/home_page/home_page.dart';
 // นำเข้า SleepTrackerPage เพื่อใช้กับแท็บ Stats
 import 'presentation/sleep_tracker/sleep_tracker.dart';
 import 'presentation/setalarm_sleep/setalarm_sleep.dart';
-import 'presentation/alarm/alarm_page.dart';
+import 'presentation/mood_score/MoodScore_page.dart';
+
 
 void main() {
   runApp(const MyApp());
@@ -46,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // เมื่อเลือกปุ่ม Dashboard ใน CustomBottomBar (index 0)
     // จะเปลี่ยน _currentIndex เป็น 0 และแสดง HomePage ที่นี่
     HomePage(),
-    AlarmPage(),
+    SleepSummaryPage(),
     AddAlarmPage(),
     // Stats tab → แสดงหน้า sleep analysis
     SleepTrackerPage(),
