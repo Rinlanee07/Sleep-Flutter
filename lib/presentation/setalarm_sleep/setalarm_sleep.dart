@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:math';
 
 import '../../widgets/app_background.dart';
-import '../../data/db_provider.dart';
+import '../../data/db_helper.dart';
 
 /// หน้าจอ "ตั้งเป้าหมายการนอน" — แทนที่ Add Alarm เดิม
 class AddAlarmPage extends StatefulWidget {
