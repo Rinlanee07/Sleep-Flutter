@@ -1,13 +1,19 @@
 // database_helper.dart
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
+/// Database helper สำหรับแอพติดตามการนอน (Sleep Tracker)
+/// - สร้างเฉพาะ schema ปัจจุบัน (ไม่มี migration จาก schema เก่า)
+/// - คอมเมนต์เป็นภาษาไทยเพื่อให้อ่านเข้าใจง่าย
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
   factory DatabaseHelper() => _instance;
   DatabaseHelper._internal();
 
   static Database? _database;
+  static const int _dbVersion = 1; // เริ่มต้นเป็นเวอร์ชัน 1 สำหรับ schema ปัจจุบัน
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -19,113 +25,151 @@ class DatabaseHelper {
     final path = join(await getDatabasesPath(), 'sleep_tracker.db');
     return await openDatabase(
       path,
-      version: 1,
-      onCreate: _createTables,
+      version: _dbVersion,
+      onCreate: _onCreate,
     );
   }
 
-  Future<void> _createTables(Database db, int version) async {
-    // สร้างตารางเป้าหมายการนอน
-    await db.execute('''
-      CREATE TABLE sleep_goals (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        target_bedtime TEXT,
-        target_wakeup_time TEXT,
-        target_duration INTEGER,
-        is_active BOOLEAN DEFAULT 1,
-        created_at TEXT DEFAULT (datetime('now'))
-      )
-    ''');
+  // ============================
+  // onCreate: สร้างตารางทั้งหมด (schema ปัจจุบัน)
+  // ============================
+  Future<void> _onCreate(Database db, int version) async {
+    await db.transaction((txn) async {
+      // 1) sleep_goals (metadata / template)
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS sleep_goals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT DEFAULT 'Default Goal',
+          default_target_duration INTEGER,
+          is_active BOOLEAN DEFAULT 1,
+          created_at TEXT DEFAULT (datetime('now'))
+        )
+      ''');
 
-    // สร้างตารางการนอน
-    await db.execute('''
-      CREATE TABLE sleep_sessions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sleep_goal_id INTEGER,
-        start_time TEXT,
-        end_time TEXT,
-        duration INTEGER,
-        sleep_quality INTEGER,
-        date TEXT,
-        total_deep_sleep INTEGER,
-        total_light_sleep INTEGER,
-        sleep_efficiency REAL,
-        sleep_score INTEGER,
-        created_at TEXT DEFAULT (datetime('now')),
-        FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id)
-      )
-    ''');
+      // 2) sleep_goal_schedules (one row per weekday per goal)
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS sleep_goal_schedules (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sleep_goal_id INTEGER NOT NULL,
+          weekday INTEGER NOT NULL,
+          bedtime TEXT,
+          bedtime_minutes INTEGER,
+          wakeup_time TEXT,
+          wakeup_minutes INTEGER,
+          target_duration_min INTEGER,
+          target_duration_max INTEGER,
+          is_active BOOLEAN DEFAULT 1,
+          alarm_enabled BOOLEAN DEFAULT 1,
+          alarm_time TEXT,
+          alarm_minutes INTEGER,
+          alarm_sound TEXT,
+          snooze_enabled BOOLEAN DEFAULT 0,
+          snooze_minutes INTEGER DEFAULT 10,
+          created_at TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id)
+        )
+      ''');
 
-    // สร้างตารางข้อมูลเซนเซอร์ดิบ
-    await db.execute('''
-      CREATE TABLE sleep_sensor_data (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sleep_session_id INTEGER,
-        start_time TEXT,
-        end_time TEXT,
-        duration INTEGER,
-        sleep_stage TEXT,
-        sleep_segment_type TEXT,
-        stage_confidence REAL,
-        heart_rate INTEGER,
-        movement_level REAL,
-        light_level REAL,
-        data_source TEXT,
-        source_id TEXT,
-        is_interpolated BOOLEAN DEFAULT 0,
-        created_at TEXT DEFAULT (datetime('now')),
-        FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
-      )
-    ''');
+      // 3) sleep_sessions
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS sleep_sessions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sleep_goal_id INTEGER,
+          start_time TEXT,
+          end_time TEXT,
+          duration INTEGER,
+          sleep_quality INTEGER,
+          date TEXT,
+          total_deep_sleep INTEGER,
+          total_light_sleep INTEGER,
+          sleep_efficiency REAL,
+          sleep_score INTEGER,
+          created_at TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id)
+        )
+      ''');
 
-    // สร้างตารางการวิเคราะห์
-    await db.execute('''
-      CREATE TABLE sleep_analytics (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sleep_session_id INTEGER,
-        analysis_type TEXT,
-        time_period TEXT,
-        deep_sleep_minutes INTEGER,
-        light_sleep_minutes INTEGER,
-        rem_sleep_minutes INTEGER,
-        awake_minutes INTEGER,
-        avg_heart_rate REAL,
-        movement_count INTEGER,
-        created_at TEXT DEFAULT (datetime('now')),
-        FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
-      )
-    ''');
+      // 4) sleep_sensor_data
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS sleep_sensor_data (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sleep_session_id INTEGER,
+          start_time TEXT,
+          end_time TEXT,
+          duration INTEGER,
+          sleep_stage TEXT,
+          sleep_segment_type TEXT,
+          stage_confidence REAL,
+          heart_rate INTEGER,
+          movement_level REAL,
+          light_level REAL,
+          data_source TEXT,
+          source_id TEXT,
+          is_interpolated BOOLEAN DEFAULT 0,
+          created_at TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+        )
+      ''');
 
-    // สร้างตารางความรู้สึก
-    await db.execute('''
-      CREATE TABLE morning_moods (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sleep_session_id INTEGER,
-        mood_score INTEGER,
-        notes TEXT,
-        recorded_at TEXT DEFAULT (datetime('now')),
-        FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
-      )
-    ''');
+      // 5) sleep_analytics
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS sleep_analytics (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sleep_session_id INTEGER,
+          analysis_type TEXT,
+          time_period TEXT,
+          deep_sleep_minutes INTEGER,
+          light_sleep_minutes INTEGER,
+          rem_sleep_minutes INTEGER,
+          awake_minutes INTEGER,
+          avg_heart_rate REAL,
+          movement_count INTEGER,
+          created_at TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+        )
+      ''');
 
-    // สร้างตารางการตั้งปลุก
-    await db.execute('''
-      CREATE TABLE alarms (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sleep_goal_id INTEGER,
-        alarm_time TEXT,
-        is_active BOOLEAN DEFAULT 1,
-        repeat_days TEXT,
-        created_at TEXT DEFAULT (datetime('now')),
-        FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id)
-      )
-    ''');
+      // 6) morning_moods
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS morning_moods (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sleep_session_id INTEGER,
+          mood_score INTEGER,
+          notes TEXT,
+          recorded_at TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+        )
+      ''');
+
+      // 7) sleep_goal_results
+      await txn.execute('''
+        CREATE TABLE IF NOT EXISTS sleep_goal_results (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sleep_goal_id INTEGER,
+          sleep_goal_schedule_id INTEGER,
+          sleep_session_id INTEGER,
+          met BOOLEAN,
+          details TEXT,
+          evaluated_at TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id),
+          FOREIGN KEY (sleep_goal_schedule_id) REFERENCES sleep_goal_schedules(id),
+          FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+        )
+      ''');
+    });
   }
 
-  // 📝 เมธอดสำหรับจัดการ Sleep Goals
+  // ============================
+  // Public DB methods (CRUD) — Sleep Goals
+  // ============================
   Future<int> insertSleepGoal(Map<String, dynamic> goal) async {
     final db = await database;
-    return await db.insert('sleep_goals', goal);
+    return await db.insert('sleep_goals', {
+      'name': goal['name'] ?? 'Goal',
+      'default_target_duration': goal['default_target_duration'],
+      'is_active': goal['is_active'] ?? 1,
+      'created_at': DateTime.now().toIso8601String(),
+    });
   }
 
   Future<List<Map<String, dynamic>>> getSleepGoals() async {
@@ -138,7 +182,54 @@ class DatabaseHelper {
     return await db.update('sleep_goals', goal, where: 'id = ?', whereArgs: [id]);
   }
 
-  // 🛌 เมธอดสำหรับจัดการ Sleep Sessions
+  Future<int> deleteSleepGoal(int id) async {
+    final db = await database;
+    // ลบ schedule ที่เกี่ยวข้องก่อน แล้วค่อยลบ goal
+    await db.delete('sleep_goal_schedules', where: 'sleep_goal_id = ?', whereArgs: [id]);
+    return await db.delete('sleep_goals', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ============================
+  // Schedules (per-weekday)
+  // ============================
+  Future<int> insertSchedule(Map<String, dynamic> schedule) async {
+    final db = await database;
+    return await db.insert('sleep_goal_schedules', schedule);
+  }
+
+  Future<List<Map<String, dynamic>>> getSchedulesByWeekday(int weekday) async {
+    final db = await database;
+    return await db.query(
+      'sleep_goal_schedules',
+      where: 'weekday = ? AND is_active = 1',
+      whereArgs: [weekday],
+      orderBy: 'sleep_goal_id'
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getSchedulesForGoal(int goalId) async {
+    final db = await database;
+    return await db.query(
+      'sleep_goal_schedules',
+      where: 'sleep_goal_id = ?',
+      whereArgs: [goalId],
+      orderBy: 'weekday'
+    );
+  }
+
+  Future<int> updateSchedule(int id, Map<String, dynamic> schedule) async {
+    final db = await database;
+    return await db.update('sleep_goal_schedules', schedule, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deleteSchedule(int id) async {
+    final db = await database;
+    return await db.delete('sleep_goal_schedules', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ============================
+  // Sleep Sessions + Google Sleep API integration
+  // ============================
   Future<int> insertSleepSession(Map<String, dynamic> session) async {
     final db = await database;
     return await db.insert('sleep_sessions', session);
@@ -159,109 +250,133 @@ class DatabaseHelper {
     );
   }
 
-  // 📊 เมธอดสำหรับบันทึกข้อมูลจาก Google Sleep API
+  /// บันทึกข้อมูลจาก Google Sleep API (รับรูปแบบเป็น Map)
+  /// - โค้ดจะทำงานใน transaction: insert session -> insert stages -> update summary
   Future<void> saveGoogleSleepData(Map<String, dynamic> googleData) async {
     final db = await database;
-    
-    // เริ่ม transaction เพื่อความปลอดภัยของข้อมูล
+
     await db.transaction((txn) async {
-      // 1. บันทึก sleep session หลัก
+      // แปลงค่า start/end และ duration (สมมติ googleData ให้เป็น ISO timestamps และ duration เป็น ms)
+      final String startIso = googleData['startTime'] as String;
+      final String endIso = googleData['endTime'] as String;
+      final int durationMs = googleData['duration'] as int? ?? 0;
+      final int durationMinutes = (durationMs / 60000).round();
+
+      // 1) insert sleep_sessions
       final sessionId = await txn.insert('sleep_sessions', {
-        'start_time': googleData['startTime'],
-        'end_time': googleData['endTime'],
-        'duration': googleData['duration'] ~/ 60000, // แปลงเป็นนาที
-        'date': _extractDate(googleData['startTime']),
-        'sleep_segment_type': googleData['sleepSegmentType'],
+        'start_time': startIso,
+        'end_time': endIso,
+        'duration': durationMinutes,
+        'date': _extractDateFromIso(startIso),
         'created_at': DateTime.now().toIso8601String(),
       });
 
-      // 2. บันทึก sleep stages
-      if (googleData['stages'] != null) {
-        for (final stage in googleData['stages']) {
-          await txn.insert('sleep_sensor_data', {
-            'sleep_session_id': sessionId,
-            'start_time': stage['startTime'],
-            'end_time': stage['endTime'],
-            'duration': stage['duration'] ~/ 60000,
-            'sleep_stage': stage['stage'],
-            'sleep_segment_type': stage['sleepSegmentType'],
-            'stage_confidence': stage['confidence'] ?? 0.8,
-            'data_source': 'google_sleep_api',
-            'source_id': stage['id'],
-            'created_at': DateTime.now().toIso8601String(),
-          });
-        }
+      // 2) insert stages -> sleep_sensor_data
+      final stages = googleData['stages'] as List<dynamic>? ?? [];
+      for (final stage in stages) {
+        final String stageStart = stage['startTime'] as String? ?? '';
+        final String stageEnd = stage['endTime'] as String? ?? '';
+        final int stageDurationMs = stage['duration'] as int? ?? 0;
+        final int stageMinutes = (stageDurationMs / 60000).round();
+
+        await txn.insert('sleep_sensor_data', {
+          'sleep_session_id': sessionId,
+          'start_time': stageStart,
+          'end_time': stageEnd,
+          'duration': stageMinutes,
+          'sleep_stage': stage['stage'] ?? stage['sleepStage'] ?? 'UNKNOWN',
+          'sleep_segment_type': stage['sleepSegmentType'] ?? stage['segment'] ?? null,
+          'stage_confidence': (stage['confidence'] ?? 0.8),
+          'heart_rate': stage['heartRate'] ?? null,
+          'movement_level': stage['movement'] ?? null,
+          'light_level': stage['light'] ?? null,
+          'data_source': 'google_sleep_api',
+          'source_id': stage['id'] ?? null,
+          'created_at': DateTime.now().toIso8601String(),
+        });
       }
 
-      // 3. คำนวณและอัพเดทข้อมูลสรุป
+      // 3) คำนวณสรุปและ update session
       await _updateSessionSummary(txn, sessionId);
     });
   }
 
-  String _extractDate(String isoString) {
-    return isoString.split('T')[0];
+  String _extractDateFromIso(String iso) {
+    if (iso.contains('T')) return iso.split('T')[0];
+    // ถ้าไม่มี T ให้ fallback
+    return iso.split(' ').first;
   }
 
   Future<void> _updateSessionSummary(Transaction txn, int sessionId) async {
-    // คำนวณเวลารวมของแต่ละ sleep stage
-    final stageData = await txn.rawQuery('''
-      SELECT 
-        sleep_stage,
-        SUM(duration) as total_duration
-      FROM sleep_sensor_data 
+    // คำนวณเวลารวมของแต่ละ sleep stage (หน่วยเป็นนาที)
+    final List<Map<String, Object?>> stageData = await txn.rawQuery('''
+      SELECT sleep_stage, SUM(duration) as total_duration
+      FROM sleep_sensor_data
       WHERE sleep_session_id = ?
       GROUP BY sleep_stage
     ''', [sessionId]);
 
-    var totalDeep = 0, totalLight = 0, totalAwake = 0;
-    
+    int totalDeep = 0, totalLight = 0, totalAwake = 0;
+
     for (final row in stageData) {
-      final stage = row['sleep_stage'] as String;
-      final duration = row['total_duration'] as int? ?? 0;
-      
-      if (stage == 'DEEP') totalDeep = duration;
-      if (stage == 'LIGHT') totalLight = duration;
-      if (stage == 'AWAKE') totalAwake = duration;
+      final stage = (row['sleep_stage'] ?? '') as String;
+      final totalDuration = row['total_duration'];
+      final duration = (totalDuration is int) ? totalDuration : int.tryParse(totalDuration.toString()) ?? 0;
+
+      if (stage.toUpperCase() == 'DEEP') totalDeep = duration;
+      else if (stage.toUpperCase() == 'LIGHT') totalLight = duration;
+      else if (stage.toUpperCase() == 'AWAKE' || stage.toUpperCase() == 'AWAKENINGS') totalAwake = duration;
     }
 
-    // คำนวณ sleep efficiency และ score
-    final session = await txn.query(
+    // ดึง session เพื่อคำนวณ
+    final List<Map<String, Object?>> sessions = await txn.query(
       'sleep_sessions',
       where: 'id = ?',
-      whereArgs: [sessionId]
+      whereArgs: [sessionId],
     );
 
-    if (session.isNotEmpty) {
-      final totalTime = session.first['duration'] as int? ?? 1;
-      final totalSleep = totalDeep + totalLight;
-      final efficiency = (totalSleep / totalTime * 100).clamp(0, 100);
-      
-      // คำนวณ sleep score อย่างง่าย
-      final score = _calculateSleepScore(totalDeep, totalLight, totalAwake, totalTime);
+    if (sessions.isEmpty) return;
+    final session = sessions.first;
+    final totalTime = (session['duration'] is int) ? session['duration'] as int : int.tryParse(session['duration'].toString()) ?? 1;
+    final totalSleep = totalDeep + totalLight;
+    double efficiency = 0.0;
+    if (totalTime > 0) efficiency = (totalSleep / totalTime * 100);
+    if (efficiency.isNaN) efficiency = 0.0;
+    if (efficiency < 0) efficiency = 0.0;
 
-      await txn.update('sleep_sessions', {
+    final int score = _calculateSleepScore(totalDeep, totalLight, totalAwake, totalTime);
+
+    await txn.update(
+      'sleep_sessions',
+      {
         'total_deep_sleep': totalDeep,
         'total_light_sleep': totalLight,
         'sleep_efficiency': efficiency,
         'sleep_score': score,
         'sleep_quality': _scoreToQuality(score),
-      }, where: 'id = ?', whereArgs: [sessionId]);
-    }
+      },
+      where: 'id = ?',
+      whereArgs: [sessionId],
+    );
   }
 
   int _calculateSleepScore(int deep, int light, int awake, int total) {
-    final deepPercentage = (deep / total * 100);
-    final awakePercentage = (awake / total * 100);
-    
-    var score = 70;
-    
+    if (total <= 0) return 0;
+    final double deepPercentage = (deep / total * 100);
+    final double awakePercentage = (awake / total * 100);
+
+    int score = 70;
+
     if (deepPercentage >= 15 && deepPercentage <= 30) score += 15;
     else if (deepPercentage > 10) score += 5;
-    
+
     if (awakePercentage > 15) score -= 20;
     else if (awakePercentage > 10) score -= 10;
-    
-    return score.clamp(0, 100);
+
+    // Clamp
+    if (score < 0) score = 0;
+    if (score > 100) score = 100;
+    return score;
   }
 
   int _scoreToQuality(int score) {
@@ -272,7 +387,9 @@ class DatabaseHelper {
     return 1;
   }
 
-  // 📈 เมธอดสำหรับจัดการ Sleep Analytics
+  // ============================
+  // Sleep analytics
+  // ============================
   Future<int> insertSleepAnalytics(Map<String, dynamic> analytics) async {
     final db = await database;
     return await db.insert('sleep_analytics', analytics);
@@ -280,14 +397,12 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> getSleepAnalytics(int sessionId) async {
     final db = await database;
-    return await db.query(
-      'sleep_analytics',
-      where: 'sleep_session_id = ?',
-      whereArgs: [sessionId]
-    );
+    return await db.query('sleep_analytics', where: 'sleep_session_id = ?', whereArgs: [sessionId]);
   }
 
-  // 😊 เมธอดสำหรับจัดการ Morning Moods
+  // ============================
+  // Morning moods
+  // ============================
   Future<int> insertMorningMood(Map<String, dynamic> mood) async {
     final db = await database;
     return await db.insert('morning_moods', mood);
@@ -295,46 +410,28 @@ class DatabaseHelper {
 
   Future<Map<String, dynamic>?> getMorningMood(int sessionId) async {
     final db = await database;
-    final results = await db.query(
-      'morning_moods',
-      where: 'sleep_session_id = ?',
-      whereArgs: [sessionId],
-      limit: 1
-    );
+    final results = await db.query('morning_moods', where: 'sleep_session_id = ?', whereArgs: [sessionId], limit: 1);
     return results.isNotEmpty ? results.first : null;
   }
 
-  // ⏰ เมธอดสำหรับจัดการ Alarms
-  Future<int> insertAlarm(Map<String, dynamic> alarm) async {
+  // ============================
+  // Sleep goal results (evaluation)
+  // ============================
+  Future<int> insertGoalResult(Map<String, dynamic> result) async {
     final db = await database;
-    return await db.insert('alarms', alarm);
+    return await db.insert('sleep_goal_results', result);
   }
 
-  Future<List<Map<String, dynamic>>> getAlarms() async {
+  Future<List<Map<String, dynamic>>> getGoalResultsForSession(int sessionId) async {
     final db = await database;
-    return await db.query('alarms', where: 'is_active = 1');
+    return await db.query('sleep_goal_results', where: 'sleep_session_id = ?', whereArgs: [sessionId]);
   }
 
-  Future<int> updateAlarm(int id, Map<String, dynamic> alarm) async {
-    final db = await database;
-    return await db.update('alarms', alarm, where: 'id = ?', whereArgs: [id]);
-  }
-
-  // 🗑️ เมธอดลบข้อมูล
-  Future<int> deleteSleepSession(int id) async {
-    final db = await database;
-    return await db.delete('sleep_sessions', where: 'id = ?', whereArgs: [id]);
-  }
-
-  Future<int> deleteSleepGoal(int id) async {
-    final db = await database;
-    return await db.delete('sleep_goals', where: 'id = ?', whereArgs: [id]);
-  }
-
-  // 📊 เมธอดสำหรับดึงสถิติ
+  // ============================
+  // Utilities: statistics
+  // ============================
   Future<Map<String, dynamic>> getSleepStatistics(String startDate, String endDate) async {
     final db = await database;
-    
     final stats = await db.rawQuery('''
       SELECT 
         AVG(sleep_score) as avg_score,
@@ -349,9 +446,12 @@ class DatabaseHelper {
     return stats.isNotEmpty ? stats.first : {};
   }
 
-  // ปิดการเชื่อมต่อ
+  // ============================
+  // Cleanup / close
+  // ============================
   Future<void> close() async {
     final db = await database;
     await db.close();
+    _database = null;
   }
 }

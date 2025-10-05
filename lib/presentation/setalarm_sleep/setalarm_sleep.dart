@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'dart:math';
 
 import '../../widgets/app_background.dart';
-import '../../data/db_helper.dart';
 
 /// หน้าจอ "ตั้งเป้าหมายการนอน" — แทนที่ Add Alarm เดิม
 class AddAlarmPage extends StatefulWidget {
@@ -192,72 +191,20 @@ class _AddAlarmPageState extends State<AddAlarmPage> {
   );
 
   if (confirmed == true) {
-    try {
-      // === 1. แปลงข้อมูลให้เป็นรูปแบบที่ฐานข้อมูลต้องการ ===
-      final startDateTime = DateTime(
-        selectedDate.year,
-        selectedDate.month,
-        selectedDate.day,
-        bedTime.hour,
-        bedTime.minute,
+    // แสดงผลสำเร็จ
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('บันทึกเป้าหมายการนอนเรียบร้อย!')),
       );
-
-      // คำนวณเวลาตื่น (ถ้า alarmTime < bedTime → เป็นวันถัดไป)
-      DateTime endDateTime = DateTime(
-        selectedDate.year,
-        selectedDate.month,
-        selectedDate.day,
-        alarmTime.hour,
-        alarmTime.minute,
-      );
-
-      if (endDateTime.isBefore(startDateTime)) {
-        endDateTime = endDateTime.add(const Duration(days: 1));
-      }
-
-      final durationMinutes = endDateTime.difference(startDateTime).inMinutes;
-
-      // === 2. สร้าง record สำหรับบันทึกลง sleep_sessions ===
-      final sleepSession = {
-        'id': DBProvider.instance.newId(),
-        'user_id': 'default_user', // หรือใช้ user ID จริงถ้ามีระบบ login
-        'start_ts': startDateTime.toUtc().toIso8601String(),
-        'end_ts': endDateTime.toUtc().toIso8601String(),
-        'duration_minutes': durationMinutes,
-        'source': 'manual_goal', // ระบุว่าเป็นเป้าหมายที่ตั้งเอง
-        'notes': 'เป้าหมายการนอน',
-        'created_at': DateTime.now().toUtc().toIso8601String(),
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      };
-
-      // === 3. บันทึกลงฐานข้อมูล ===
-      final sessionId = await DBProvider.instance.insertSleepSession(sleepSession);
-
-      // === 4. แสดงผลสำเร็จ + ปิดหน้า ===
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('บันทึกเป้าหมายการนอนเรียบร้อย! (ID: $sessionId)')),
-        );
-      }
-
-      // ส่งข้อมูลกลับไปยังหน้าก่อน (ถ้ายังต้องการ)
-      Navigator.pop(context, {
-        'bedTime': bedTime,
-        'alarmTime': alarmTime,
-        'date': selectedDate,
-        'sleepDuration': getSleepDuration(),
-        'sessionId': sessionId,
-      });
-
-    } catch (e) {
-      // จัดการ error
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('บันทึกไม่สำเร็จ: $e')),
-        );
-      }
-      // ไม่ปิดหน้า ให้ผู้ใช้ลองใหม่
     }
+
+    // ส่งข้อมูลกลับไปยังหน้าก่อน
+    Navigator.pop(context, {
+      'bedTime': bedTime,
+      'alarmTime': alarmTime,
+      'date': selectedDate,
+      'sleepDuration': getSleepDuration(),
+    });
   } else {
     setState(() {
       _isEditing = true;

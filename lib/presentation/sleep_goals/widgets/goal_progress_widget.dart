@@ -1,6 +1,15 @@
+// lib/presentation/sleep_goals/widgets/goal_progress_widget.dart
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
+/// GoalProgressWidget
+/// Props:
+/// - progressPercentage (double) : 0..100
+/// - goalTitle (String)
+/// - currentValue (String) : เช่น "7.2 ชม."
+/// - targetValue (String) : เช่น "8.0 ชม."
+///
+/// ใช้แสดง summary ด้านบน: progress bar + current / target
 class GoalProgressWidget extends StatelessWidget {
   final double progressPercentage;
   final String goalTitle;
@@ -8,121 +17,79 @@ class GoalProgressWidget extends StatelessWidget {
   final String targetValue;
 
   const GoalProgressWidget({
-    super.key,
+    Key? key,
     required this.progressPercentage,
     required this.goalTitle,
     required this.currentValue,
     required this.targetValue,
-  });
+  }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final pct = (progressPercentage.clamp(0.0, 100.0) / 100.0);
 
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(4.w),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.shadow.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            goalTitle,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          SizedBox(height: 3.h),
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 30.w,
-                height: 30.w,
-                child: CircularProgressIndicator(
-                  value: progressPercentage / 100,
-                  strokeWidth: 8,
-                  backgroundColor:
-                      theme.colorScheme.outline.withValues(alpha: 0.2),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    theme.colorScheme.primary,
-                  ),
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      color: theme.colorScheme.surface,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: 2.h, horizontal: 4.w),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Title + percentage
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  goalTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
+                Text(
+                  '${progressPercentage.toStringAsFixed(0)}%',
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            SizedBox(height: 2.h),
+
+            // Progress bar
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: pct,
+                minHeight: 12,
+                backgroundColor: theme.colorScheme.onSurface.withOpacity(0.06),
+                valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
               ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${progressPercentage.toInt()}%',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  Text(
-                    'สำเร็จ',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          SizedBox(height: 2.h),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ปัจจุบัน',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Text(
-                    currentValue,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'เป้าหมาย',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Text(
-                    targetValue,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
+            ),
+            SizedBox(height: 2.h),
+
+            // current vs target
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('ปัจจุบัน', style: theme.textTheme.bodySmall),
+                    SizedBox(height: 4),
+                    Text(currentValue, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('เป้าหมาย', style: theme.textTheme.bodySmall),
+                    SizedBox(height: 4),
+                    Text(targetValue, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

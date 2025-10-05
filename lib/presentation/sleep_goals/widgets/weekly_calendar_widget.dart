@@ -1,114 +1,71 @@
+// lib/presentation/sleep_goals/widgets/weekly_calendar_widget.dart
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
-import '../../../core/app_export.dart';
-import '../../../widgets/custom_icon_widget.dart';
-
+/// WeeklyCalendarWidget
+/// Props:
+/// - weeklyProgress (List<bool>) : ความยาว 7 (1..7) true = met, false = not met
+/// - currentWeekGoals (int) : จำนวนวันที่บรรลุในสัปดาห์
+/// - targetWeeklyGoals (int)
+///
+/// แสดง 7 ช่อง (Mon..Sun) แบบเรียบง่าย และตัวเลขสรุป
 class WeeklyCalendarWidget extends StatelessWidget {
-  final List<bool> weeklyProgress;
+  final List<bool> weeklyProgress; // length should be 7
   final int currentWeekGoals;
   final int targetWeeklyGoals;
 
   const WeeklyCalendarWidget({
-    super.key,
+    Key? key,
     required this.weeklyProgress,
     required this.currentWeekGoals,
     required this.targetWeeklyGoals,
-  });
+  })  : assert(weeklyProgress.length == 7, 'weeklyProgress ต้องยาว 7'),
+        super(key: key);
+
+  static const List<String> _weekdayShort = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา']; // Mon..Sun in Thai short
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final weekDays = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'];
 
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(4.w),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.shadow.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'ความสม่ำเสมอรายสัปดาห์',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              Text(
-                '$currentWeekGoals/$targetWeeklyGoals คืน',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 3.h),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(7, (index) {
-              final isCompleted =
-                  index < weeklyProgress.length ? weeklyProgress[index] : false;
-              final isToday = index == DateTime.now().weekday - 1;
-
-              return Column(
-                children: [
-                  Text(
-                    weekDays[index],
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('ความสม่ำเสมอรายสัปดาห์', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        SizedBox(height: 2.h),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(7, (index) {
+            final met = weeklyProgress[index];
+            return Column(
+              children: [
+                Container(
+                  width: 10.w,
+                  height: 10.w,
+                  decoration: BoxDecoration(
+                    color: met ? theme.colorScheme.primary : theme.dividerColor.withOpacity(0.12),
+                    shape: BoxShape.circle,
                   ),
-                  SizedBox(height: 1.h),
-                  Container(
-                    width: 8.w,
-                    height: 8.w,
-                    decoration: BoxDecoration(
-                      color: isCompleted
-                          ? theme.colorScheme.primary
-                          : isToday
-                              ? theme.colorScheme.primary.withValues(alpha: 0.2)
-                              : theme.colorScheme.outline
-                                  .withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                      border: isToday && !isCompleted
-                          ? Border.all(
-                              color: theme.colorScheme.primary,
-                              width: 2,
-                            )
-                          : null,
-                    ),
-                    child: isCompleted
-                        ? Center(
-                            child: CustomIconWidget(
-                              iconName: 'check',
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          )
-                        : null,
-                  ),
-                ],
-              );
-            }),
-          ),
-        ],
-      ),
+                  child: met
+                      ? Center(child: Icon(Icons.check, size: 12.sp, color: Colors.white))
+                      : null,
+                ),
+                SizedBox(height: 1.h),
+                Text(_weekdayShort[index], style: theme.textTheme.bodySmall),
+              ],
+            );
+          }),
+        ),
+        SizedBox(height: 2.h),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('วันที่บรรลุ: $currentWeekGoals / $targetWeeklyGoals', style: theme.textTheme.bodyMedium),
+            // Optional: a small progress indicator
+            Text('${((currentWeekGoals / (targetWeeklyGoals == 0 ? 1 : targetWeeklyGoals)) * 100).clamp(0,100).toStringAsFixed(0)}%', style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ],
     );
   }
 }

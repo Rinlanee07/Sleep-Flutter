@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:sizer/sizer.dart';
 import 'widgets/app_background.dart';
 // ถ้าไฟล์ bottombar ของคุณชื่อ/ที่ตั้งต่างออกไป ให้แก้ path ตรงนี้
 import 'widgets/custom_bottom_bar.dart'; // <-- ตรวจสอบว่าไฟล์นี้มี class CustomBottomBar
 // นำเข้า HomePage ที่เราสร้างไว้ เพื่อให้ tab Dashboard แสดงหน้านี้
 import 'presentation/home_page/home_page.dart';
 // นำเข้า SleepTrackerPage เพื่อใช้กับแท็บ Stats
-import 'presentation/sleep_tracker/sleep_tracker.dart';
 import 'presentation/setalarm_sleep/setalarm_sleep.dart';
 import 'presentation/mood_score/MoodScore_page.dart';
 import 'presentation/sleep_goals/sleep_goals.dart';
@@ -20,11 +20,15 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'App Sleep Demo',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(),
-      home: const HomeScreen(),
+    return Sizer(
+      builder: (context, orientation, deviceType) {
+        return MaterialApp(
+          title: 'App Sleep Demo',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData.dark(),
+          home: const HomeScreen(),
+        );
+      },
     );
   }
 }
@@ -51,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
     SleepSummaryPage(),
     AddAlarmPage(),
     // Stats tab → แสดงหน้า sleep analysis
-    SleepTrackerPage(),
+    SleepGoalsPage(),
   ];
 
   @override

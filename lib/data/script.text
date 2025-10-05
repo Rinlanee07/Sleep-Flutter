@@ -1,95 +1,137 @@
-1. ตารางเป้าหมายการนอน (sleep_goals)
-CREATE TABLE sleep_goals (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  target_bedtime TEXT,           -- เวลาเข้านอนเป้าหมาย
-  target_wakeup_time TEXT,       -- เวลาตื่นเป้าหมาย
-  target_duration INTEGER,       -- ระยะเวลานอนเป้าหมาย (นาที)
-  is_active BOOLEAN DEFAULT 1,
-  created_at TEXT DEFAULT (datetime('now'))
+-- ============================================================================
+-- 1. ตาราง: sleep_goals
+-- คำอธิบาย: ตารางเก็บ metadata / template ของเป้าหมายการนอน (หนึ่ง record = หนึ่ง goal)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS sleep_goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,      -- รหัส goal (primary key)
+  name TEXT DEFAULT 'Default Goal',          -- ชื่อ goal (เช่น "Weekday goal", "Vacation")
+  default_target_duration INTEGER,           -- ระยะเวลานอนเป้าหมายเริ่มต้น (นาที) (ใช้เป็น default)
+  is_active BOOLEAN DEFAULT 1,               -- เปิด/ปิด goal (1 = ใช้งาน, 0 = ปิด)
+  created_at TEXT DEFAULT (datetime('now'))  -- เวลาสร้าง record (ISO-ish SQLite timestamp)
 );
 
-2. ตารางการนอน (sleep_sessions)
-CREATE TABLE sleep_sessions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  sleep_goal_id INTEGER,
-  start_time TEXT,               -- เวลาเริ่มนอน
-  end_time TEXT,                 -- เวลาตื่น
-  duration INTEGER,              -- ระยะเวลานอนทั้งหมด (นาที)
-  sleep_quality INTEGER,         -- คุณภาพการนอน 1-5
-  date TEXT,                     -- วันที่ (YYYY-MM-DD)
-  
-  -- ข้อมูลสรุปจากการวิเคราะห์
-  total_deep_sleep INTEGER,      -- นอนลึกทั้งหมด (นาที)
-  total_light_sleep INTEGER,     -- นอนเบาทั้งหมด (นาที)
-  sleep_efficiency REAL,         -- ประสิทธิภาพการนอน (%)
-  sleep_score INTEGER,           -- คะแนนการนอน 0-100
-  
-  created_at TEXT DEFAULT (datetime('now')),
+-- ============================================================================
+-- 2. ตาราง: sleep_goal_schedules
+-- คำอธิบาย: ตารางเก็บตารางรายวันของแต่ละ goal (หนึ่ง row = หนึ่งวันในสัปดาห์สำหรับ goal)
+-- weekday: 1 = Monday ... 7 = Sunday
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS sleep_goal_schedules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,      -- รหัส schedule entry
+  sleep_goal_id INTEGER NOT NULL,            -- FK ไปยัง sleep_goals.id (เชื่อมกับ goal template)
+  weekday INTEGER NOT NULL,                  -- วันในสัปดาห์ 1..7 (1=Mon .. 7=Sun)
+  bedtime TEXT,                              -- เวลาเข้านอนแบบ time-of-day "HH:MM" (local)
+  bedtime_minutes INTEGER,                   -- เวลาเข้านอนในรูป minutes since midnight (0..1439) — คำนวณไวใช้เร็ว
+  wakeup_time TEXT,                          -- เวลาเวลาตื่นแบบ "HH:MM"
+  wakeup_minutes INTEGER,                    -- wakeup time เป็น minutes since midnight
+  target_duration_min INTEGER,               -- ระยะเวลานอนขั้นต่ำสำหรับวันนั้น (นาที) — override per-day
+  target_duration_max INTEGER,               -- ระยะเวลานอนสูงสุด (นาที) ถ้าต้องการจำกัด
+  is_active BOOLEAN DEFAULT 1,               -- เปิด/ปิด schedule row นี้
+  -- alarm settings ต่อวัน (ตอนนี้ออกแบบให้ 1 alarm ต่อ schedule entry)
+  alarm_enabled BOOLEAN DEFAULT 1,           -- ถ้า 1 ให้ตั้ง alarm ตาม entry นี้
+  alarm_time TEXT,                           -- เวลา alarm "HH:MM" (ถาว่าง ให้ใช้ wakeup_time เป็นค่าเริ่มต้น)
+  alarm_minutes INTEGER,                     -- alarm time เป็น minutes since midnight (สะดวกคำนวณ)
+  alarm_sound TEXT,                          -- ชื่อไฟล์หรือคีย์ของเสียงปลุก (เช่น 'default_chime.mp3' หรือ URI)
+  snooze_enabled BOOLEAN DEFAULT 0,          -- เปิด/ปิด snooze
+  snooze_minutes INTEGER DEFAULT 10,         -- ระยะเวลา snooze เป็นนาที (ค่าเริ่มต้น 10)
+  created_at TEXT DEFAULT (datetime('now')), -- เวลาสร้าง record
   FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id)
 );
 
-3. ตารางข้อมูลเซนเซอร์ดิบ (sleep_sensor_data)
-CREATE TABLE sleep_sensor_data (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  sleep_session_id INTEGER,
-  
-  -- ข้อมูลช่วงเวลา (จาก Google API)
-  start_time TEXT,            -- เวลาเริ่ม stage
-  end_time TEXT,              -- เวลาสิ้นสุด stage
-  duration INTEGER,           -- ระยะเวลา stage (นาที)
-  
-  -- ข้อมูล stage (จาก Google API)
-  sleep_stage TEXT,           -- "AWAKE", "LIGHT", "DEEP", "REM"
-  sleep_segment_type TEXT,    -- "SLEEP", "AWAKENINGS"
-  stage_confidence REAL,      -- ความมั่นใจ 0.0-1.0
-  
-  -- ข้อมูลเซนเซอร์เพิ่มเติม
-  heart_rate INTEGER,
-  movement_level REAL,
-  light_level REAL,
-  
-  -- Metadata
-  data_source TEXT,           -- "google_sleep_api"
-  source_id TEXT,             -- ID จาก Google API
-  is_interpolated BOOLEAN DEFAULT 0,
-  
-  created_at TEXT DEFAULT (datetime('now')),
-  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
-);
+-- ============================================================================
+-- 3. ตาราง: sleep_sessions
+-- คำอธิบาย: เก็บแต่ละ session ของการนอนจริงที่บันทึก (start/end + metrics)
+-- ============================================================================
 
-4. ตารางการวิเคราะห์ (sleep_analytics)
-CREATE TABLE sleep_analytics (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  sleep_session_id INTEGER,
-  analysis_type TEXT,            -- "hourly_summary", "stage_transition"
-  time_period TEXT,              -- "00:00-01:00", "01:00-02:00"
-  deep_sleep_minutes INTEGER,
-  light_sleep_minutes INTEGER,
-  rem_sleep_minutes INTEGER,
-  awake_minutes INTEGER,
-  avg_heart_rate REAL,
-  movement_count INTEGER,
-  created_at TEXT DEFAULT (datetime('now')),
-  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
-);
-
-5. ตารางความรู้สึก (morning_moods)
-CREATE TABLE morning_moods (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  sleep_session_id INTEGER,
-  mood_score INTEGER,            -- คะแนนความรู้สึก 1-5
-  notes TEXT,                    -- หมายเหตุเพิ่มเติม
-  recorded_at TEXT DEFAULT (datetime('now')),
-  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
-);
-
-6. ตารางการตั้งปลุก (alarms)
-CREATE TABLE alarms (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  sleep_goal_id INTEGER,
-  alarm_time TEXT,               -- เวลาปลุก
-  is_active BOOLEAN DEFAULT 1,
-  repeat_days TEXT,              -- วันที่จะปลุกซ้ำ
-  created_at TEXT DEFAULT (datetime('now')),
+CREATE TABLE IF NOT EXISTS sleep_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,      -- รหัส session
+  sleep_goal_id INTEGER,                     -- อ้างอิง optional ไปยัง goal ที่เกี่ยวข้อง (ถ้ามี)
+  start_time TEXT,                           -- เวลาเริ่มนอน (ISO 8601 'YYYY-MM-DDTHH:MM:SS')
+  end_time TEXT,                             -- เวลาตื่น (ISO 8601)
+  duration INTEGER,                          -- ระยะเวลานอนทั้งหมดเป็นนาที
+  sleep_quality INTEGER,                     -- คุณภาพการนอน 1-5 (จาก user feedback หรือคำนวณ)
+  date TEXT,                                 -- วันที่ของ session (แนะนำเป็นวันที่เริ่มนอน 'YYYY-MM-DD')
+  total_deep_sleep INTEGER,                  -- นาทีของการนอนลึกรวม
+  total_light_sleep INTEGER,                 -- นาทีของการนอนเบารวม
+  sleep_efficiency REAL,                     -- ประสิทธิภาพการนอน (%) เช่น 85.5
+  sleep_score INTEGER,                       -- คะแนนรวมการนอน 0-100
+  created_at TEXT DEFAULT (datetime('now')), -- เวลาบันทึก
   FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id)
+);
+
+-- ============================================================================
+-- 4. ตาราง: sleep_sensor_data
+-- คำอธิบาย: เก็บข้อมูล raw จากเซนเซอร์หรือ API (เช่น Google Sleep API)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS sleep_sensor_data (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,      -- รหัสข้อมูล
+  sleep_session_id INTEGER,                  -- FK -> sleep_sessions.id
+  start_time TEXT,                           -- เวลาเริ่มช่วง (ISO)
+  end_time TEXT,                             -- เวลาสิ้นสุดช่วง (ISO)
+  duration INTEGER,                          -- ระยะเวลาช่วง (นาที)
+  sleep_stage TEXT,                          -- stage เช่น "AWAKE","LIGHT","DEEP","REM"
+  sleep_segment_type TEXT,                   -- "SLEEP" หรือ "AWAKENINGS"
+  stage_confidence REAL,                     -- ความมั่นใจ 0.0-1.0
+  heart_rate INTEGER,                        -- ค่า HR เฉลี่ย/อ่านตอนช่วงนั้น (ถ้ามี)
+  movement_level REAL,                       -- ค่า movement level (normalized)
+  light_level REAL,                          -- ค่าแสง (ถ้ามี)
+  data_source TEXT,                          -- ต้นทางข้อมูล (เช่น 'google_sleep_api')
+  source_id TEXT,                            -- id จาก external source
+  is_interpolated BOOLEAN DEFAULT 0,         -- ถ้าเป็นข้อมูลที่ interpolate มา
+  created_at TEXT DEFAULT (datetime('now')), -- เวลาบันทึก
+  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+);
+
+-- ============================================================================
+-- 5. ตาราง: sleep_analytics
+-- คำอธิบาย: เก็บผลการวิเคราะห์สรุปเช่น hourly_summary หรือ stage transitions
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS sleep_analytics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,      -- รหัส analytics record
+  sleep_session_id INTEGER,                  -- FK -> sleep_sessions.id
+  analysis_type TEXT,                        -- เช่น "hourly_summary", "stage_transition"
+  time_period TEXT,                          -- เช่น "00:00-01:00"
+  deep_sleep_minutes INTEGER,                -- นาทีของ deep ในช่วง
+  light_sleep_minutes INTEGER,               -- นาทีของ light ในช่วง
+  rem_sleep_minutes INTEGER,                 -- นาทีของ REM
+  awake_minutes INTEGER,                     -- นาทีที่ตื่น
+  movement_count INTEGER,                    -- จำนวนการเคลื่อนไหวในช่วง
+  created_at TEXT DEFAULT (datetime('now')), -- เวลาสร้าง
+  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+);
+
+-- ============================================================================
+-- 6. ตาราง: morning_moods
+-- คำอธิบาย: เก็บความรู้สึกตอนเช้าหลังตื่น (user feedback)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS morning_moods (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,      -- รหัส mood entry
+  sleep_session_id INTEGER,                  -- FK -> sleep_sessions.id
+  mood_score INTEGER,                        -- คะแนน 1-5
+  notes TEXT,                                -- หมายเหตุเพิ่มเติมจากผู้ใช้
+  recorded_at TEXT DEFAULT (datetime('now')), -- เวลาเก็บ feedback
+  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
+);
+
+-- ============================================================================
+-- 7. ตาราง: sleep_goal_results
+-- คำอธิบาย: เก็บผลการประเมิน (evaluation) ของแต่ละ sleep_session ต่อ sleep_goal / schedule
+--          ใช้เพื่อ track progress, streaks, dashboard
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS sleep_goal_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,       -- รหัส result
+  sleep_goal_id INTEGER,                      -- FK -> sleep_goals.id (goal ที่ประเมิน)
+  sleep_goal_schedule_id INTEGER,             -- FK -> sleep_goal_schedules.id (schedule row ที่ใช้ในการประเมิน)
+  sleep_session_id INTEGER,                   -- FK -> sleep_sessions.id (session ที่ประเมิน)
+  met BOOLEAN,                                -- 1 = บรรลุ, 0 = ไม่บรรลุ
+  details TEXT,                               -- รายละเอียด/JSON สรุปเหตุผล เช่น 'duration_ok, bedtime_late'
+  evaluated_at TEXT DEFAULT (datetime('now')), -- เวลาประเมิน
+  FOREIGN KEY (sleep_goal_id) REFERENCES sleep_goals(id),
+  FOREIGN KEY (sleep_goal_schedule_id) REFERENCES sleep_goal_schedules(id),
+  FOREIGN KEY (sleep_session_id) REFERENCES sleep_sessions(id)
 );
