@@ -9,9 +9,19 @@ import 'presentation/home_page/home_page.dart';
 import 'presentation/setalarm_sleep/setalarm_sleep.dart';
 import 'presentation/mood_score/MoodScore_page.dart';
 import 'presentation/sleep_goals/sleep_goals.dart';
+import 'presentation/sleep_tracker/sleep_statistics_page.dart';
+// นำเข้า Sleep Tracker Manager สำหรับการติดตามอัตโนมัติ
+import 'presentation/sleep_tracker/services/sleep_tracker_manager.dart';
 
 
-void main() {
+void main() async {
+  // ต้องเรียก WidgetsFlutterBinding.ensureInitialized() ก่อนใช้ async ใน main
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // เริ่มต้น Sleep Tracker Manager
+  // Service นี้จะทำงานในพื้นหลังและติดตามการนอนอัตโนมัติตามเวลาที่ตั้งไว้
+  await SleepTrackerManager().initialize();
+  
   runApp(const MyApp());
 }
 
@@ -49,13 +59,16 @@ class _HomeScreenState extends State<HomeScreen> {
   // index 2 = Music (ตัวอย่าง)
   // index 3 = Stats (ตัวอย่าง)
   final List<Widget> _pages = [
-    // เมื่อเลือกปุ่ม Dashboard ใน CustomBottomBar (index 0)
-    // จะเปลี่ยน _currentIndex เป็น 0 และแสดง HomePage ที่นี่
-    HomePage(),
-    SleepSummaryPage(),
+    // index 0 = Dashboard → HomePage
     AddAlarmPage(),
-    // Stats tab → แสดงหน้า sleep analysis
+    // index 1 = Mood Score → SleepSummaryPage
+    SleepSummaryPage(),
+    // index 2 = Set Alarm → AddAlarmPage
+    HomePage(),
+    // index 3 = Goals → SleepGoalsPage
     SleepGoalsPage(),
+    // index 4 = Sleep Tracker → SleepTrackerPage (สถิติการนอนหลับ)
+    SleepStatisticsPage(),
   ];
 
   @override

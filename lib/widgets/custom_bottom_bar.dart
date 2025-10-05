@@ -6,7 +6,7 @@ class CustomBottomBar extends StatefulWidget {
 
   const CustomBottomBar({
     Key? key,
-    this.currentIndex = 0,
+    required this.currentIndex,
     required this.onTap,
   }) : super(key: key);
 
@@ -15,11 +15,13 @@ class CustomBottomBar extends StatefulWidget {
 }
 
 class _CustomBottomBarState extends State<CustomBottomBar> {
+  // 5 ปุ่ม: Pets, Mood, Home, Sleep Goals, Sleep Tracking
   final List<IconData> icons = [
-    Icons.dashboard,
-    Icons.add_reaction,
-    Icons.nights_stay,
-    Icons.bar_chart,
+    Icons.pets,        // index 0 → Pets
+    Icons.mood,        // index 1 → Mood
+    Icons.home,        // index 2 → Home (ตรงกลาง)
+    Icons.alarm,       // index 3 → Sleep Goals (ใช้ alarm แทน bed ก็ได้)
+    Icons.timeline,    // index 4 → Sleep Tracking
   ];
 
   final Gradient selectedGradient = const LinearGradient(
@@ -55,7 +57,6 @@ class _CustomBottomBarState extends State<CustomBottomBar> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(22),
-                  // ถ้าเลือก ให้ใช้ gradient เป็นพื้นหลัง และเพิ่มเงาเล็กน้อย
                   gradient: isSelected ? selectedGradient : null,
                   color: isSelected ? null : Colors.transparent,
                   boxShadow: isSelected
@@ -68,7 +69,6 @@ class _CustomBottomBarState extends State<CustomBottomBar> {
                         ]
                       : null,
                 ),
-                // แสดงไอคอนปกติ — ไม่ใช้ ShaderMask เพื่อให้ไอคอนเห็นชัด
                 child: Icon(
                   icons[index],
                   size: 24,
@@ -80,13 +80,5 @@ class _CustomBottomBarState extends State<CustomBottomBar> {
         ),
       ),
     );
-  }
-}
-
-
-extension on Rect {
-  // Helper to create a solid color Shader for unselected icons
-  Shader bgShader(Color color) {
-    return LinearGradient(colors: [color, color]).createShader(this);
   }
 }

@@ -428,6 +428,67 @@ class DatabaseHelper {
   }
 
   // ============================
+  // Morning Moods (ความรู้สึกตอนเช้า)
+  // ============================
+  
+  /// ดึงข้อมูล mood ตาม sleep_session_id
+  Future<List<Map<String, dynamic>>> getMoodsBySessionId(int sessionId) async {
+    final db = await database;
+    return await db.query(
+      'morning_moods',
+      where: 'sleep_session_id = ?',
+      whereArgs: [sessionId],
+      orderBy: 'recorded_at DESC',
+    );
+  }
+
+  // ============================
+  // Data Cleanup (ลบข้อมูลเก่า)
+  // ============================
+  
+  /// ลบข้อมูลที่เก่ากว่า X วัน (ค่าเริ่มต้น 90 วัน)
+  Future<void> cleanupOldData({int daysToKeep = 90}) async {
+    final db = await database;
+    final cutoffDate = DateTime.now().subtract(Duration(days: daysToKeep));
+    final dateStr = cutoffDate.toIso8601String();
+    
+    try {
+      // ลบ sleep_sessions เก่า
+      final deletedSessions = await db.delete(
+        'sleep_sessions',
+        where: 'start_time < ?',
+        whereArgs: [dateStr],
+      );
+      
+      // ลบ sleep_sensor_data ที่ไม่มี session แล้ว
+      final deletedSensorData = await db.rawDelete('''
+        DELETE FROM sleep_sensor_data 
+        WHERE sleep_session_id NOT IN (SELECT id FROM sleep_sessions)
+      ''');
+      
+      // ลบ morning_moods ที่ไม่มี session แล้ว
+      final deletedMoods = await db.rawDelete('''
+        DELETE FROM morning_moods 
+        WHERE sleep_session_id NOT IN (SELECT id FROM sleep_sessions)
+      ''');
+      
+      // ลบ sleep_analytics ที่ไม่มี session แล้ว
+      final deletedAnalytics = await db.rawDelete('''
+        DELETE FROM sleep_analytics 
+        WHERE sleep_session_id NOT IN (SELECT id FROM sleep_sessions)
+      ''');
+      
+      print('🗑️ ลบข้อมูลเก่ากว่า $daysToKeep วัน:');
+      print('  - Sessions: $deletedSessions');
+      print('  - Sensor Data: $deletedSensorData');
+      print('  - Moods: $deletedMoods');
+      print('  - Analytics: $deletedAnalytics');
+    } catch (e) {
+      print('❌ Error cleanup data: $e');
+    }
+  }
+
+  // ============================
   // Utilities: statistics
   // ============================
   Future<Map<String, dynamic>> getSleepStatistics(String startDate, String endDate) async {

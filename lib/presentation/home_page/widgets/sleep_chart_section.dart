@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'dart:math';
+import '../../../data/db_helper.dart';
 
 class SleepChartSection extends StatefulWidget {
   final Color peachColor;
@@ -11,22 +13,125 @@ class SleepChartSection extends StatefulWidget {
 }
 
 class _SleepChartSectionState extends State<SleepChartSection> {
-  // ข้อมูลตัวอย่างการนอน 7 วัน
-  final List<SleepData> _sleepData = [
-    SleepData(day: 'Mon', hours: 7.5, quality: 85),
-    SleepData(day: 'Tue', hours: 6.8, quality: 78),
-    SleepData(day: 'Wed', hours: 8.2, quality: 92),
-    SleepData(day: 'Thu', hours: 7.0, quality: 80),
-    SleepData(day: 'Fri', hours: 6.5, quality: 75),
-    SleepData(day: 'Sat', hours: 9.0, quality: 95),
-    SleepData(day: 'Sun', hours: 8.5, quality: 88),
-  ];
+  final DatabaseHelper _db = DatabaseHelper();
+  
+  bool _loading = true;
+  List<SleepData> _weeklyData = [];
+  double _avg7Days = 0;
+  double _avg30Days = 0;
+  double _avgQuality7Days = 0;
+  double _avgQuality30Days = 0;
+  int _totalSessions = 0;
+  
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+  
+  Future<void> _loadData() async {
+    setState(() => _loading = true);
+    
+    try {
+      final sessions = await _db.getSleepSessions();
+      final now = DateTime.now();
+      
+      // ข้อมูล 30 วันล่าสุด
+      final thirtyDaysAgo = now.subtract(const Duration(days: 30));
+      final sessions30Days = sessions.where((s) {
+        final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
+        return startTime != null && startTime.isAfter(thirtyDaysAgo);
+      }).toList();
+      
+      // ข้อมูล 7 วันล่าสุด
+      final sevenDaysAgo = now.subtract(const Duration(days: 7));
+      final sessions7Days = sessions.where((s) {
+        final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
+        return startTime != null && startTime.isAfter(sevenDaysAgo);
+      }).toList();
+      
+      // คำนวณค่าเฉลี่ย 30 วัน
+      if (sessions30Days.isNotEmpty) {
+        double totalDuration = 0;
+        double totalScore = 0;
+        for (final session in sessions30Days) {
+          totalDuration += ((session['total_duration_min'] as int?) ?? 0) / 60.0;
+          totalScore += (session['sleep_score'] as int?) ?? 0;
+        }
+        _avg30Days = totalDuration / sessions30Days.length;
+        _avgQuality30Days = totalScore / sessions30Days.length;
+        _totalSessions = sessions30Days.length;
+      }
+      
+      // คำนวณค่าเฉลี่ย 7 วัน
+      if (sessions7Days.isNotEmpty) {
+        double totalDuration = 0;
+        double totalScore = 0;
+        for (final session in sessions7Days) {
+          totalDuration += ((session['total_duration_min'] as int?) ?? 0) / 60.0;
+          totalScore += (session['sleep_score'] as int?) ?? 0;
+        }
+        _avg7Days = totalDuration / sessions7Days.length;
+        _avgQuality7Days = totalScore / sessions7Days.length;
+      }
+      
+      // เตรียมข้อมูลรายวัน (7 วันล่าสุด)
+      final weeklyData = <SleepData>[];
+      for (int i = 6; i >= 0; i--) {
+        final date = now.subtract(Duration(days: i));
+        final dateStr = DateFormat('yyyy-MM-dd').format(date);
+        final dayName = DateFormat('EEE').format(date);
+        
+        final daySession = sessions.where((s) {
+          final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
+          if (startTime == null) return false;
+          final sessionDate = DateFormat('yyyy-MM-dd').format(startTime);
+          return sessionDate == dateStr;
+        }).toList();
+        
+        double totalDuration = 0;
+        double totalQuality = 0;
+        for (final session in daySession) {
+          totalDuration += ((session['total_duration_min'] as int?) ?? 0) / 60.0;
+          totalQuality += (session['sleep_score'] as int?) ?? 0;
+        }
+        
+        if (daySession.isNotEmpty) {
+          totalQuality = totalQuality / daySession.length;
+        }
+        
+        weeklyData.add(SleepData(
+          day: dayName,
+          hours: totalDuration,
+          quality: totalQuality,
+        ));
+      }
+      
+      setState(() {
+        _weeklyData = weeklyData;
+        _loading = false;
+      });
+    } catch (e) {
+      print('Error loading sleep data: $e');
+      setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // คำนวณค่าเฉลี่ย
-    final averageHours = _sleepData.map((e) => e.hours).reduce((a, b) => a + b) / _sleepData.length;
-    final averageQuality = _sleepData.map((e) => e.quality).reduce((a, b) => a + b) / _sleepData.length;
+    if (_loading) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -47,7 +152,7 @@ class _SleepChartSectionState extends State<SleepChartSection> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Sleep Overview',
+                'ภาพรวมการนอน',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -61,7 +166,7 @@ class _SleepChartSectionState extends State<SleepChartSection> {
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: Text(
-                  '7 Days',
+                  '$_totalSessions ครั้ง (30 วัน)',
                   style: TextStyle(
                     fontSize: 12,
                     color: widget.peachColor,
@@ -78,19 +183,41 @@ class _SleepChartSectionState extends State<SleepChartSection> {
             children: [
               Expanded(
                 child: _StatCard(
-                  title: 'Avg Sleep',
-                  value: '${averageHours.toStringAsFixed(1)}h',
+                  title: 'เฉลี่ย 7 วัน',
+                  value: '${_avg7Days.toStringAsFixed(1)}h',
                   icon: Icons.bedtime,
                   color: Colors.blue,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
                 child: _StatCard(
-                  title: 'Avg Quality',
-                  value: '${averageQuality.toStringAsFixed(0)}%',
+                  title: 'เฉลี่ย 30 วัน',
+                  value: '${_avg30Days.toStringAsFixed(1)}h',
+                  icon: Icons.calendar_month,
+                  color: Colors.purple,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _StatCard(
+                  title: 'คะแนน 7 วัน',
+                  value: '${_avgQuality7Days.toStringAsFixed(0)}',
                   icon: Icons.star,
                   color: Colors.amber,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _StatCard(
+                  title: 'คะแนน 30 วัน',
+                  value: '${_avgQuality30Days.toStringAsFixed(0)}',
+                  icon: Icons.grade,
+                  color: Colors.orange,
                 ),
               ),
             ],
@@ -99,7 +226,7 @@ class _SleepChartSectionState extends State<SleepChartSection> {
 
           // กราฟแท่ง
           const Text(
-            'Sleep Hours Trend',
+            'แนวโน้ม 7 วันล่าสุด',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -107,58 +234,69 @@ class _SleepChartSectionState extends State<SleepChartSection> {
             ),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 140,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: _sleepData.map((data) => _BarChartItem(
-                data: data,
-                maxHours: _sleepData.map((e) => e.hours).reduce((a, b) => a > b ? a : b),
-              )).toList(),
-            ),
-          ),
+          _weeklyData.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Text(
+                      'ไม่มีข้อมูลการนอน',
+                      style: TextStyle(color: Colors.white54),
+                    ),
+                  ),
+                )
+              : SizedBox(
+                  height: 140,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: _weeklyData.map((data) => _BarChartItem(
+                      data: data,
+                      maxHours: _weeklyData.map((e) => e.hours).reduce((a, b) => a > b ? a : b),
+                    )).toList(),
+                  ),
+                ),
           const SizedBox(height: 12),
 
           // กราฟวงกลมแสดงคุณภาพการนอน
-          Center(
-            child: SizedBox(
-              width: 140,
-              height: 140,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CustomPaint(
-                    size: const Size(140, 140),
-                    painter: _CircularProgressPainter(
-                      progress: averageQuality / 100,
-                      backgroundColor: Colors.white12,
+          if (_avgQuality7Days > 0)
+            Center(
+              child: SizedBox(
+                width: 140,
+                height: 140,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size(140, 140),
+                      painter: _CircularProgressPainter(
+                        progress: _avgQuality7Days / 100,
+                        backgroundColor: Colors.white12,
+                      ),
                     ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${averageQuality.toStringAsFixed(0)}%',
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${_avgQuality7Days.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      const Text(
-                        'Quality',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.white70,
+                        const Text(
+                          'คะแนนเฉลี่ย',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.white70,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

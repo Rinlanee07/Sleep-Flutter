@@ -66,13 +66,15 @@ class GoalCardWidget extends StatelessWidget {
               ),
             ),
             SizedBox(width: 2.w),
-            // value + chevron
+            // value + chevron (แสดง chevron เฉพาะเมื่อ onTap ไม่เป็น null)
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(value, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                SizedBox(height: 6),
-                Icon(Icons.chevron_right_rounded, size: 18, color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                if (onTap != null) ...[
+                  SizedBox(height: 6),
+                  Icon(Icons.chevron_right_rounded, size: 18, color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                ],
               ],
             ),
           ],

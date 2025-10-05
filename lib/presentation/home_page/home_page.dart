@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../widgets/app_background.dart';
 import 'widgets/pet_section.dart';
-import 'widgets/menu_section.dart';
-import 'widgets/sleep_chart_section.dart';
+import 'widgets/sleep_score_graph.dart';
+import 'widgets/user_sleep_details.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -30,14 +30,13 @@ class _HomePageState extends State<HomePage> {
                 // ส่วนบนจาก pet_section.dart
                 pet_animation(peachColor: _peachColor),
 
-                // ส่วนกราฟและเปอร์เซ็นต์การนอน
-                SleepChartSection(peachColor: _peachColor),
-
-                // ส่วนเมนูด้านล่าง
-                MenuSection(
+                // ส่วนกราฟคะแนนการนอนล่าสุด (ตรงกลาง)
+                SleepScoreGraph(
                   backgroundColor: Colors.transparent,
-                  peachColor: _peachColor,
                 ),
+
+                // ส่วนรายละเอียดการนอนของผู้ใช้ (ด้านล่าง)
+                UserSleepDetails(peachColor: _peachColor),
               ],
             ),
           ),
