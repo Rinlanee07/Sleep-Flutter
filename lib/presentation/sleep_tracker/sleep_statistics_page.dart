@@ -8,6 +8,8 @@ import 'widgets/modern_sleep_chart_painter.dart';
 import 'widgets/sleep_pie_chart_painter.dart';
 import 'services/auto_sleep_tracker_service.dart';
 
+
+
 /// หน้าสถิติการนอนหลับแบบรวม
 /// แสดงกราฟการนอน 8 ชม.ล่าสุด และสถิติการนอนแบบปกติ
 class SleepStatisticsPage extends StatefulWidget {
@@ -165,22 +167,75 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
   }
   
   /// อัปเดตข้อมูลการติดตาม
-  void _updateTrackingData() {
+  void _updateTrackingData() async {
     final currentData = _autoSleepTracker.getCurrentTrackingData();
+    
+    // ✅ แสดงกราฟทันที โดยไม่ต้องรอตรวจจับว่านอนจริง
+    // ถ้ามีข้อมูลจาก AutoSleepTracker ให้ใช้เลย
+    // ถ้าไม่มี ให้ดึงจาก database (สำหรับข้อมูลทดสอบ)
+    List<Map<String, dynamic>> historyData = currentData.classificationHistory;
+    List<Map<String, dynamic>> segmentsData = currentData.sleepSegments;
+    
+    // ถ้าไม่มีข้อมูลจาก AutoSleepTracker ให้ดึงจาก database
+    if (historyData.isEmpty) {
+      final dbData = await _loadSensorDataFromDatabase();
+      historyData = dbData['history'] as List<Map<String, dynamic>>;
+      segmentsData = dbData['segments'] as List<Map<String, dynamic>>;
+    }
+    
     setState(() {
-      // แสดงกราฟเฉพาะเมื่อตรวจพบว่านอนจริงแล้ว
-      if (currentData.hasDetectedSleep) {
-        _trackingHistory = currentData.classificationHistory;
-        _trackingSegments = currentData.sleepSegments;
-      } else {
-        _trackingHistory = []; // ยังไม่นอนจริง ไม่แสดงกราฟ
-        _trackingSegments = [];
-      }
-      
+      _trackingHistory = historyData;
+      _trackingSegments = segmentsData;
       _isTracking = currentData.isTracking;
       _hasDetectedSleep = currentData.hasDetectedSleep;
       _trackingStatus = currentData.status;
     });
+  }
+  
+  /// ดึงข้อมูล sensor จากฐานข้อมูล 8 ชั่วโมงล่าสุด
+  Future<Map<String, dynamic>> _loadSensorDataFromDatabase() async {
+    try {
+      final database = await _db.database;
+      final now = DateTime.now();
+      final eightHoursAgo = now.subtract(const Duration(hours: 8));
+      
+      // ดึงข้อมูล sensor data 8 ชั่วโมงล่าสุด
+      final sensorData = await database.query(
+        'sleep_sensor_data',
+        where: 'start_time >= ?',
+        whereArgs: [eightHoursAgo.toIso8601String()],
+        orderBy: 'start_time DESC',
+      );
+      
+      // แปลงเป็นรูปแบบที่กราฟต้องการ
+      List<Map<String, dynamic>> history = [];
+      for (final data in sensorData) {
+        final startTime = DateTime.tryParse(data['start_time'] as String? ?? '');
+        if (startTime != null) {
+          final confidence = ((data['stage_confidence'] as double?) ?? 0.0) * 100;
+          final movement = ((data['movement_level'] as double?) ?? 0.0) * 100;
+          final light = ((data['light_level'] as double?) ?? 0.0) * 100;
+          
+          history.add({
+            't': startTime.millisecondsSinceEpoch,
+            'c': confidence.toInt(),
+            'm': movement.toInt(),
+            'l': light.toInt(),
+          });
+        }
+      }
+      
+      return {
+        'history': history,
+        'segments': <Map<String, dynamic>>[], // segments จะดึงแยกถ้าต้องการ
+      };
+    } catch (e) {
+      debugPrint('Error loading sensor data: $e');
+      return {
+        'history': <Map<String, dynamic>>[],
+        'segments': <Map<String, dynamic>>[],
+      };
+    }
   }
 
   Future<void> _loadData() async {
