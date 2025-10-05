@@ -56,7 +56,7 @@ class _PetAnimationState extends State<PetAnimation> {
 
     if (!isAwake && hour >= 6 && hour <= 10) {
       return PetState(
-        lottieAsset: 'assets/lottie/${assetPrefix}_waking.json',
+        lottieAsset: 'assets/lottie/${assetPrefix}_happy.json',
         message: 'ตื่นได้แล้วนะ! ☀️',
         color: Colors.orange.shade600,
       );
@@ -87,18 +87,13 @@ class _PetAnimationState extends State<PetAnimation> {
       // ✅ ลบ margin แนวนอน → ติดขอบซ้าย-ขวา
       margin: const EdgeInsets.only(left: 0, right: 0, top: 12, bottom: 12),
       elevation: 4,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Container(
         width: double.infinity, // ให้กว้างเต็มพื้นที่
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [
-              widget.peachColor.withOpacity(0.95),
-              widget.peachColor.withOpacity(0.8),
-            ],
+            colors: [widget.peachColor, widget.peachColor],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -115,7 +110,9 @@ class _PetAnimationState extends State<PetAnimation> {
                     height: 130,
                     child: Center(
                       child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.brown.shade300),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          Colors.brown.shade300,
+                        ),
                       ),
                     ),
                   );

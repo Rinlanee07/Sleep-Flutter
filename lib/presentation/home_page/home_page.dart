@@ -31,9 +31,7 @@ class _HomePageState extends State<HomePage> {
                 PetAnimation(peachColor: _peachColor),
 
                 // ส่วนกราฟคะแนนการนอนล่าสุด (ตรงกลาง)
-                SleepScoreGraph(
-                  backgroundColor: Colors.transparent,
-                ),
+                SleepScoreGraph(backgroundColor: Colors.transparent),
 
                 // ส่วนรายละเอียดการนอนของผู้ใช้ (ด้านล่าง)
                 UserSleepDetails(peachColor: _peachColor),
@@ -45,4 +43,3 @@ class _HomePageState extends State<HomePage> {
     );
   }
 }
-
