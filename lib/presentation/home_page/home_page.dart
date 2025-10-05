@@ -28,7 +28,7 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               children: [
                 // ส่วนบนจาก pet_section.dart
-                pet_animation(peachColor: _peachColor),
+                PetAnimation(peachColor: _peachColor),
 
                 // ส่วนกราฟคะแนนการนอนล่าสุด (ตรงกลาง)
                 SleepScoreGraph(
