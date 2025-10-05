@@ -427,11 +427,7 @@ class DatabaseHelper {
     return await db.query('sleep_goal_results', where: 'sleep_session_id = ?', whereArgs: [sessionId]);
   }
 
-  // ============================
-  // Morning Moods (ความรู้สึกตอนเช้า)
-  // ============================
-  
-  /// ดึงข้อมูล mood ตาม sleep_session_id
+  /// ดึงข้อมูล mood ตาม sleep_session_id (รายการ)
   Future<List<Map<String, dynamic>>> getMoodsBySessionId(int sessionId) async {
     final db = await database;
     return await db.query(
@@ -440,6 +436,113 @@ class DatabaseHelper {
       whereArgs: [sessionId],
       orderBy: 'recorded_at DESC',
     );
+  }
+
+  /// ดึง morning mood แบบ object เดียว (ตัวล่าสุด)
+  Future<Map<String, dynamic>?> getMorningMoodBySessionId(int sessionId) async {
+    final db = await database;
+    final results = await db.query(
+      'morning_moods',
+      where: 'sleep_session_id = ?',
+      whereArgs: [sessionId],
+      orderBy: 'recorded_at DESC',
+      limit: 1,
+    );
+    return results.isNotEmpty ? results.first : null;
+  }
+
+  /// อัปเดต morning mood
+  Future<int> updateMorningMood(Map<String, dynamic> mood) async {
+    final db = await database;
+    final id = mood['id'];
+    if (id == null) throw Exception('Cannot update mood without id');
+    return await db.update('morning_moods', mood, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// ดึง sleep session ตามวันที่
+  Future<Map<String, dynamic>?> getSleepSessionByDate(DateTime date) async {
+    final db = await database;
+    final dateStr = date.toIso8601String().split('T')[0];
+    final results = await db.query(
+      'sleep_sessions',
+      where: 'date = ?',
+      whereArgs: [dateStr],
+      orderBy: 'start_time DESC',
+      limit: 1,
+    );
+    return results.isNotEmpty ? results.first : null;
+  }
+
+  /// ดึง mood scores ทั้งหมดจัดกลุ่มตามวันที่
+  Future<Map<DateTime, int>> getAllMoodScoresByDate() async {
+    final db = await database;
+    final result = await db.rawQuery('''
+      SELECT s.date, m.mood_score
+      FROM morning_moods m
+      INNER JOIN sleep_sessions s ON m.sleep_session_id = s.id
+      ORDER BY s.date DESC
+    ''');
+
+    final Map<DateTime, int> moodMap = {};
+    for (final row in result) {
+      final dateStr = row['date'] as String;
+      final score = row['mood_score'] as int;
+      try {
+        final date = DateTime.parse(dateStr);
+        final normalizedDate = DateTime(date.year, date.month, date.day);
+        moodMap[normalizedDate] = score;
+      } catch (e) {
+        print('Error parsing date: $dateStr - $e');
+      }
+    }
+    return moodMap;
+  }
+
+  // ============================
+  // Pet Profile Management
+  // ============================
+  
+  /// ดึงสัตว์เลี้ยงที่เลือก (ตัวแรก)
+  Future<Map<String, dynamic>?> getSelectedPet() async {
+    final db = await database;
+    // สร้างตารางถ้ายังไม่มี
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS pet_profiles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        species TEXT NOT NULL,
+        gender TEXT NOT NULL,
+        date_of_birth TEXT NOT NULL,
+        happiness_level INTEGER NOT NULL DEFAULT 85,
+        pet_asset TEXT NOT NULL,
+        created_at TEXT DEFAULT (datetime('now'))
+      )
+    ''');
+    
+    final results = await db.query('pet_profiles', limit: 1);
+    return results.isNotEmpty ? results.first : null;
+  }
+
+  /// เพิ่มสัตว์เลี้ยงใหม่
+  Future<int> insertPet(Map<String, dynamic> pet) async {
+    final db = await database;
+    return await db.insert('pet_profiles', {
+      'name': pet['name'],
+      'species': pet['species'],
+      'gender': pet['gender'],
+      'date_of_birth': pet['date_of_birth'],
+      'happiness_level': pet['happiness_level'] ?? 85,
+      'pet_asset': pet['pet_asset'],
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// อัปเดตข้อมูลสัตว์เลี้ยง
+  Future<int> updatePet(Map<String, dynamic> pet) async {
+    final db = await database;
+    final id = pet['id'];
+    if (id == null) throw Exception('Cannot update pet without id');
+    return await db.update('pet_profiles', pet, where: 'id = ?', whereArgs: [id]);
   }
 
   // ============================

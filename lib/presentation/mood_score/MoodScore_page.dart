@@ -1,39 +1,468 @@
+// lib/pages/mood_score_page.dart
 import 'package:flutter/material.dart';
-import '../../widgets/app_background.dart';
+import 'package:lottie/lottie.dart';
+import '../../data/db_helper.dart';
+import '../../models/sleep_session.dart';
+import '../../models/morning_mood.dart';
+import '../home_page/home_page.dart';
 
-//
-// =====================
-// โมเดลข้อมูล (Data models)
-// =====================
-//
+const Color _headerBg = Color(0xFFF2E8C4);
+const Color _bgColor = Color(0xFF1A2B4F);
+const Color _sliderTrack = Color(0xFFD8A0D8);
+const Color _sliderThumb = Color(0xFFE1BEE7);
 
+class MoodScorePage extends StatefulWidget {
+  final DateTime? selectedDate;
 
-/// รายละเอียดการนอน: เวลานอน / เวลาตื่น และคำนวณระยะเวลา
+  const MoodScorePage({super.key, this.selectedDate});
+
+  @override
+  State<MoodScorePage> createState() => _MoodScorePageState();
+}
+
+class _MoodScorePageState extends State<MoodScorePage> with TickerProviderStateMixin {
+  late final DatabaseHelper _db = DatabaseHelper();
+  SleepSession? _currentSession;
+  int _moodValue = 3;
+  bool _isLoading = true;
+  bool _hasExistingMood = false;
+  int? _existingMoodId;
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = widget.selectedDate ?? DateTime.now();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+  if (!mounted) return;
+  setState(() => _isLoading = true);
+
+  try {
+    final sessionMap = await _db.getSleepSessionByDate(_selectedDate);
+    if (sessionMap != null) {
+      _currentSession = SleepSession.fromMap(sessionMap);
+      final moodMap = await _db.getMorningMoodBySessionId(_currentSession!.id!);
+      if (moodMap != null) {
+        final moodRecord = MorningMood.fromMap(moodMap);
+        _moodValue = moodRecord.moodScore.clamp(1, 5);
+        _hasExistingMood = true;
+        _existingMoodId = moodRecord.id;
+      } else {
+        _moodValue = 3;
+        _hasExistingMood = false;
+        _existingMoodId = null;
+      }
+    } else {
+      // สร้าง session ชั่วคราว (ยังไม่บันทึกลง DB)
+      _currentSession = SleepSession(
+        startTime: _selectedDate.subtract(const Duration(hours: 8)),
+        endTime: _selectedDate,
+        duration: 480,
+        date: _selectedDate.toIso8601String().split('T')[0],
+        createdAt: DateTime.now(),
+      );
+      _moodValue = 3;
+      _hasExistingMood = false;
+      _existingMoodId = null;
+    }
+  } catch (e, stack) {
+    debugPrint('Failed to load mood data: $e\n$stack');
+    // fallback
+    _moodValue = 3;
+    _hasExistingMood = false;
+    _existingMoodId = null;
+    _currentSession = null;
+  }
+
+  if (mounted) {
+    setState(() => _isLoading = false);
+  }
+}
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        backgroundColor: _bgColor,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: _sliderThumb,
+            strokeWidth: 3,
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: _bgColor,
+      appBar: AppBar(
+        backgroundColor: _headerBg,
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: _bgColor),
+          onPressed: () {
+            // ✅ ย้อนกลับไปหน้า Home โดยตรง
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const HomePage()), // 👈 แก้เป็นชื่อหน้า Home จริงของคุณ
+              (route) => false,
+            );
+          },
+        ),
+        title: Text(
+          'Sleep Mood',
+          style: TextStyle(
+            color: _bgColor,
+            fontWeight: FontWeight.w800,
+            fontSize: 20,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Set ${_formatDate(_selectedDate)}',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                _buildDayPicker(),
+                const SizedBox(height: 28),
+
+                Text(
+                  'วันนี้\nตอนตื่นเช้า คุณรู้สึกยังไง?',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 28),
+
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.25),
+                        blurRadius: 12,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildMoodLottie(_moodValue),
+                        const SizedBox(height: 16),
+                        Text(
+                          _getMoodLabel(_moodValue),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _bgColor,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 36),
+
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: _sliderTrack,
+                    inactiveTrackColor: _sliderTrack.withOpacity(0.4),
+                    thumbColor: _sliderThumb,
+                    overlayColor: _sliderThumb.withOpacity(0.3),
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 14),
+                    trackHeight: 6,
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                  ),
+                  child: Slider(
+                    value: _moodValue.toDouble(),
+                    min: 1,
+                    max: 5,
+                    divisions: 4,
+                    label: _getMoodLabel(_moodValue),
+                    onChanged: (value) {
+                      setState(() {
+                        _moodValue = value.round();
+                      });
+                    },
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(child: _buildSliderLabel('ง่วงมาก')),
+                    Flexible(child: _buildSliderLabel('ง่วง')),
+                    Flexible(child: _buildSliderLabel('ไม่สดชื่น')),
+                    Flexible(child: _buildSliderLabel('สดชื่น')),
+                    Flexible(child: _buildSliderLabel('สดชื่นมากๆ')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Center(
+                  child: Text(
+                    'เลื่อนเพื่อเลือกความรู้สึกตอนตื่นนอน',
+                    style: TextStyle(fontSize: 13, color: Colors.white70),
+                  ),
+                ),
+
+                const SizedBox(height: 40),
+
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _saveMood,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _hasExistingMood ? _sliderThumb : Colors.white,
+                      foregroundColor: _hasExistingMood ? _bgColor : _bgColor,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      elevation: 2,
+                      shadowColor: Colors.black,
+                      animationDuration: const Duration(milliseconds: 200),
+                    ),
+                    child: Text(
+                      _hasExistingMood ? 'แก้ไขอารมณ์' : 'บันทึกอารมณ์',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSliderLabel(String text) {
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: Colors.white70, fontSize: 12),
+    );
+  }
+
+  Widget _buildDayPicker() {
+    final today = _selectedDate;
+    final days = List.generate(7, (i) {
+      final day = today.subtract(Duration(days: 3 - i));
+      return day;
+    });
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(7, (index) {
+        final day = days[index];
+        final isSelected = day.year == _selectedDate.year && 
+                           day.month == _selectedDate.month && 
+                           day.day == _selectedDate.day;
+
+        return GestureDetector(
+          onTap: () {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => MoodScorePage(selectedDate: day),
+              ),
+            );
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isSelected ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: Colors.white.withOpacity(0.5),
+                        blurRadius: 8,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : null,
+              border: Border.all(
+                color: isSelected ? Colors.white : Colors.white.withOpacity(0.6),
+                width: isSelected ? 2 : 1,
+              ),
+            ),
+            child: Text(
+              '${day.day}',
+              style: TextStyle(
+                color: isSelected ? _bgColor : Colors.white,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                fontSize: 15,
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  String _getLottieAssetPath(int rating) {
+    switch (rating) {
+      case 1: return 'assets/lottie/sleepymore.json';
+      case 2: return 'assets/lottie/sleepy.json';
+      case 3: return 'assets/lottie/angry.json';
+      case 4: return 'assets/lottie/happy.json';
+      case 5: return 'assets/lottie/happymore.json';
+      default: return 'assets/lottie/happy.json';
+    }
+  }
+
+  Widget _buildMoodLottie(int rating) {
+    final assetPath = _getLottieAssetPath(rating);
+    return SizedBox(
+      width: 160,
+      height: 160,
+      child: Lottie.asset(
+        assetPath,
+        repeat: true,
+        animate: true,
+        fit: BoxFit.contain,
+      ),
+    );
+  }
+
+  String _getMoodLabel(int rating) {
+    switch (rating) {
+      case 1: return 'ตื่นมาง่วงมาก';
+      case 2: return 'ตื่นมาง่วง';
+      case 3: return 'ตื่นมาไม่สดชื่น';
+      case 4: return 'ตื่นมาสดชื่น';
+      case 5: return 'ตื่นมาสดชื่นมากๆ';
+      default: return 'ไม่ทราบ';
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    final months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  Future<void> _saveMood() async {
+    SleepSession? existingSession = _currentSession;
+    if (existingSession?.id == null) {
+      existingSession = SleepSession(
+        startTime: _selectedDate.subtract(const Duration(hours: 8)),
+        endTime: _selectedDate,
+        duration: 480,
+        date: _selectedDate.toIso8601String().split('T')[0],
+        createdAt: DateTime.now(),
+      );
+      final sessionId = await _db.insertSleepSession(existingSession.toMap());
+      existingSession = existingSession.copyWith(id: sessionId);
+    }
+
+    final mood = MorningMood(
+      id: _existingMoodId,
+      sleepSessionId: existingSession!.id!,
+      moodScore: _moodValue,
+      recordedAt: DateTime.now(),
+    );
+
+    if (_hasExistingMood && _existingMoodId != null) {
+      await _db.updateMorningMood(mood.toMap());
+    } else {
+      final newId = await _db.insertMorningMood(mood.toMap());
+      if (mounted) {
+        setState(() {
+          _existingMoodId = newId;
+          _hasExistingMood = true;
+        });
+      }
+    }
+
+    if (mounted) {
+      // แสดง SnackBar ก่อนการ navigate
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${_hasExistingMood ? 'แก้ไข' : 'บันทึก'}อารมณ์วันที่ ${_formatDate(_selectedDate)} เรียบร้อยแล้ว!',
+            style: TextStyle(
+              color: _bgColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+          backgroundColor: Colors.white,
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        ),
+      );
+
+      // ✅ แก้ไข: ไม่ pop ถ้าไม่มี route ให้ pop
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context, true);
+      } else {
+        // ถ้าเปิดหน้านี้โดยตรง → ไปหน้า Calendar แทน
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const HomePage()),
+          (route) => false,
+        );
+      }
+    }
+  }
+}
+
+// --- Models (เหมือนเดิม) ---
 class SleepDetails {
-  /// เวลาเข้านอน (DateTime)
   final DateTime bedtime;
-
-  /// เวลาเลิกนอน (wake time)
   final DateTime waketime;
 
-  SleepDetails({
-    required this.bedtime,
-    required this.waketime,
-  });
+  SleepDetails({required this.bedtime, required this.waketime});
 
-  /// คำนวณระยะเวลาการนอนเป็น Duration
-  /// รองรับกรณีข้ามเที่ยงคืน (เช่น นอน 23:00 ตื่น 07:00)
   Duration get duration {
     DateTime start = bedtime;
     DateTime end = waketime;
     if (end.isBefore(start) || end.isAtSameMomentAs(start)) {
-      // ถ้าตื่นก่อนหรือเท่ากับเวลาเข้านอน => ข้ามวันถัดไป
       end = end.add(const Duration(days: 1));
     }
     return end.difference(start);
   }
 
-  /// คืนค่าเวลาเป็นรูปแบบ HH:mm (สำหรับแสดง)
   String formatTime(DateTime t) {
     final hh = t.hour.toString().padLeft(2, '0');
     final mm = t.minute.toString().padLeft(2, '0');
@@ -43,7 +472,6 @@ class SleepDetails {
   String get bedtimeString => formatTime(bedtime);
   String get waketimeString => formatTime(waketime);
 
-  /// คืนค่าเป็น ชั่วโมง:นาที เช่น 7h 30m
   String get durationString {
     final d = duration;
     final h = d.inHours;
@@ -52,26 +480,16 @@ class SleepDetails {
   }
 }
 
-/// คะแนนคุณภาพการนอน (percentage 0..100)
 class SleepQuality {
   final double percentage;
-
-  SleepQuality(this.percentage)
-      : assert(percentage >= 0 && percentage <= 100,
-            'percentage ต้องอยู่ระหว่าง 0 ถึง 100');
-
+  SleepQuality(this.percentage) : assert(percentage >= 0 && percentage <= 100);
   String get percentLabel => '${percentage.toStringAsFixed(0)}%';
 }
 
-/// ระดับความรู้สึกหลังตื่น (mood rating)
 class MoodRating {
-  /// ค่า 1..5 (1 แย่สุด, 5 ดีสุด)
   final int rating;
+  MoodRating(this.rating) : assert(rating >= 1 && rating <= 5);
 
-  MoodRating(this.rating)
-      : assert(rating >= 1 && rating <= 5, 'rating อยู่ในช่วง 1..5');
-
-  /// แปลงเป็นคำอธิบาย
   String get label {
     switch (rating) {
       case 1:
@@ -89,7 +507,6 @@ class MoodRating {
     }
   }
 
-  /// ไอคอน/อีโมติคอนแบบง่าย
   String get emoji {
     switch (rating) {
       case 1:
@@ -108,25 +525,10 @@ class MoodRating {
   }
 }
 
-//
-// =====================
-// ตัวจัดการ/คำนวณ (Logic / Service)
-// =====================
-//
-
-
-/// ตัวจัดการข้อมูลการนอน (คำนวณค่าพื้นฐาน)
 class SleepManager {
   final SleepDetails details;
-
   SleepManager(this.details);
 
-  /// ตัวอย่างฟังก์ชันคำนวณ quality แบบง่าย:
-  /// - ถ้านอน >= 7.5 ชม => ให้ 95%
-  /// - 6-7.5 ชม => ให้ 80%
-  /// - 5-6 ชม => ให้ 60%
-  /// - <5 => ให้ 40%
-  /// นอกจากนี้ลดเปอร์เซ็นต์จาก fragmentation หรือความไม่สม่ำเสมอ (ไม่ใส่ที่นี่)
   SleepQuality computeQuality() {
     final hours = details.duration.inMinutes / 60.0;
     double pct;
@@ -141,16 +543,11 @@ class SleepManager {
     } else {
       pct = 40;
     }
-
-    // ปรับเล็กน้อยตามชั่วโมงเศษ
-    // ตย. เพิ่มขึ้นเล็กน้อยตามนาทีน้อยกว่า 60
     final extra = (details.duration.inMinutes.remainder(60) / 60.0) * 2.0;
     pct = (pct + extra).clamp(0.0, 100.0);
-
     return SleepQuality(pct);
   }
 
-  /// สมมติ: คำนวณ mood suggestion จาก quality
   MoodRating suggestMood() {
     final q = computeQuality().percentage;
     if (q >= 90) return MoodRating(5);
@@ -158,339 +555,5 @@ class SleepManager {
     if (q >= 60) return MoodRating(3);
     if (q >= 45) return MoodRating(2);
     return MoodRating(1);
-  }
-}
-
-//
-// =====================
-// UI: ตัวอย่างหน้าแสดงผลสรุปการนอน
-// =====================
-//
-
-
-class SleepSummaryPage extends StatefulWidget {
-  const SleepSummaryPage({super.key});
-
-  @override
-  State<SleepSummaryPage> createState() => _SleepSummaryPageState();
-}
-
-class _SleepSummaryPageState extends State<SleepSummaryPage> {
-  // ตัวอย่างข้อมูลเริ่มต้น (คุณสามารถดัดแปลง หรือเชื่อมกับ DB / API)
-  // คอมเมนต์ภาษาไทย: กำหนดเวลาเข้านอนเป็น 22:30 และเวลาตื่น 07:30 (ข้ามคืน)
-  SleepDetails _details = SleepDetails(
-    bedtime: DateTime(2025, 1, 1, 22, 30),
-    waketime: DateTime(2025, 1, 2, 7, 30),
-  );
-
-  late final SleepManager _manager;
-  late SleepQuality _quality;
-  MoodRating _mood = MoodRating(3); // เริ่มต้นด้วย mood ปกติ
-
-  @override
-  void initState() {
-    super.initState();
-    _manager = SleepManager(_details);
-    _quality = _manager.computeQuality();
-    // ไม่ต้องตั้งค่า mood จาก suggestion อีกแล้ว เพราะเราจะให้ผู้ใช้เลือกเอง
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // ค่า percent เป็น 0..1 สำหรับ CircularProgressIndicator
-    final percentForIndicator = (_quality.percentage / 100).clamp(0.0, 1.0);
-
-    return AppBackground(
-      blurAmount: 20.0,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          centerTitle: true,
-          title: const Text('Mood Score'),
-        ),
-        body: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              // วันที่ต่างๆ (simplified)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  _DayPill(day: 'Mon'),
-                  SizedBox(width: 8),
-                  _DayPill(day: 'Tue'),
-                  SizedBox(width: 8),
-                  _DayPill(day: 'Today', selected: true),
-                  SizedBox(width: 8),
-                  _DayPill(day: 'Thu'),
-                  SizedBox(width: 8),
-                  _DayPill(day: 'Fri'),
-                ],
-              ),
-              const SizedBox(height: 24),
-
-              // วงกลมแสดงเปอร์เซ็นต์การนอน
-              Center(
-                child: SizedBox(
-                  width: 220,
-                  height: 220,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // เบื้องหลังวงกลม (CircularProgressIndicator)
-                      SizedBox(
-                        width: 200,
-                        height: 200,
-                        child: CircularProgressIndicator(
-                          value: percentForIndicator,
-                          strokeWidth: 12,
-                          backgroundColor: Colors.white12,
-                          // อย่าใส่สีคงที่เยอะเกินไป => ใช้ธีม
-                        ),
-                      ),
-                      // ข้อความเปอร์เซ็นต์
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _quality.percentLabel,
-                            style: const TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Sleep quality',
-                            style: TextStyle(fontSize: 14, color: Colors.white70),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              // การแสดงการ์ดรายละเอียด (เวลานอน / เวลาตื่น / ระยะเวลา / mood)
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  _InfoCard(
-                    title: 'Bedtime',
-                    value: _details.bedtimeString,
-                    icon: Icons.bedtime,
-                  ),
-                  _InfoCard(
-                    title: 'Alarm',
-                    value: _details.waketimeString,
-                    icon: Icons.alarm,
-                  ),
-                  _InfoCard(
-                    title: 'Sleep time',
-                    value: _details.durationString,
-                    icon: Icons.timer,
-                  ),
-                  GestureDetector(
-                    onTap: _showMoodSelector,
-                    child: _InfoCard(
-                      title: 'Mood',
-                      value: '${_mood.emoji}  ${_mood.label}',
-                      icon: Icons.mood,
-                      isClickable: true,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-
-              // ปุ่มบันทึกข้อมูล
-              ElevatedButton.icon(
-                onPressed: () {
-                  // บันทึกข้อมูลการนอนและ mood
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('บันทึกข้อมูลเรียบร้อยแล้ว!'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.save),
-                label: const Text('บันทึก'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.deepPurpleAccent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ฟังก์ชันแสดง dialog สำหรับเลือก mood
-  void _showMoodSelector() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF1A1A1A),
-          title: const Text(
-            'เลือกอารมณ์ของคุณ',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(5, (index) {
-              final rating = index + 1;
-              final mood = MoodRating(rating);
-              final isSelected = _mood.rating == rating;
-              
-              return ListTile(
-                leading: Text(
-                  mood.emoji,
-                  style: const TextStyle(fontSize: 24),
-                ),
-                title: Text(
-                  mood.label,
-                  style: TextStyle(
-                    color: isSelected ? Colors.deepPurpleAccent : Colors.white,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                ),
-                onTap: () {
-                  setState(() {
-                    _mood = mood;
-                  });
-                  Navigator.of(context).pop();
-                },
-                selected: isSelected,
-                selectedTileColor: Colors.deepPurpleAccent.withOpacity(0.2),
-              );
-            }),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text(
-                'ยกเลิก',
-                style: TextStyle(color: Colors.white70),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// พิลสำหรับแสดงวัน (simplified)
-class _DayPill extends StatelessWidget {
-  final String day;
-  final bool selected;
-
-  const _DayPill({required this.day, this.selected = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: selected ? Colors.deepPurpleAccent : Colors.white12,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        day,
-        style: const TextStyle(fontSize: 12),
-      ),
-    );
-  }
-}
-
-/// การ์ดจิ๋วแสดงหัวข้อและค่า
-class _InfoCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-  final bool isClickable;
-
-  const _InfoCard({
-    required this.title,
-    required this.value,
-    required this.icon,
-    this.isClickable = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: (MediaQuery.of(context).size.width - 48) / 2, // 2 ต่อแถว
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isClickable ? Colors.white12 : Colors.white10,
-        borderRadius: BorderRadius.circular(14),
-        border: isClickable 
-            ? Border.all(color: Colors.deepPurpleAccent.withOpacity(0.3), width: 1)
-            : null,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            icon, 
-            size: 28,
-            color: isClickable ? Colors.deepPurpleAccent : null,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12, 
-                    color: isClickable ? Colors.deepPurpleAccent : Colors.white70,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  value, 
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: isClickable ? Colors.white : Colors.white,
-                  ),
-                ),
-                if (isClickable) ...[
-                  const SizedBox(height: 4),
-                  const Text(
-                    'แตะเพื่อเปลี่ยน',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.white60,
-                      fontStyle: FontStyle.italic,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (isClickable)
-            const Icon(
-              Icons.arrow_forward_ios,
-              size: 16,
-              color: Colors.deepPurpleAccent,
-            ),
-        ],
-      ),
-    );
   }
 }

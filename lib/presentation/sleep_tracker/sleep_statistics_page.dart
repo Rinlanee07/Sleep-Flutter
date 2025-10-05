@@ -43,6 +43,10 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
   
   // ข้อมูลการนอนวันนี้
   Map<String, dynamic>? _todaySleepData;
+  
+  // สำหรับเปิดหน้าทดสอบ (กด AppBar 5 ครั้ง)
+  int _debugTapCount = 0;
+  Timer? _debugTapTimer;
 
   @override
   void initState() {
@@ -54,7 +58,96 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
   @override
   void dispose() {
     _updateTimer?.cancel();
+    //ทดสอบ
+    _debugTapTimer?.cancel();
     super.dispose();
+  }
+
+  /// ฟังก์ชันสำหรับเปิดหน้าทดสอบ (Developer Mode)
+  void _onDebugTap() {
+    _debugTapCount++;
+    
+    // รีเซ็ตตัวนับหลัง 2 วินาที
+    _debugTapTimer?.cancel();
+    _debugTapTimer = Timer(const Duration(seconds: 2), () {
+      _debugTapCount = 0;
+    });
+    
+    // ถ้ากด 5 ครั้ง เปิดหน้าทดสอบ
+    if (_debugTapCount >= 5) {
+      _debugTapCount = 0;
+      _openTestPage();
+    }
+  }
+
+  /// เปิดหน้าทดสอบ
+  void _openTestPage() {
+    // แสดง SnackBar แจ้งเตือน
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.science, color: Colors.white),
+            const SizedBox(width: 12),
+            const Text('เปิดหน้าทดสอบ Developer Mode'),
+          ],
+        ),
+        backgroundColor: const Color(0xFF9C27B0),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+
+    // Navigate to test page
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) {
+          // Import the test page dynamically
+          try {
+            // สามารถใช้ dynamic import หรือสร้าง instance ของ test page
+            return _buildTestPagePlaceholder();
+          } catch (e) {
+            return _buildTestPagePlaceholder();
+          }
+        },
+      ),
+    );
+  }
+
+  /// Placeholder สำหรับหน้าทดสอบ (ถ้า import ไม่ได้)
+  Widget _buildTestPagePlaceholder() {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('🧪 Test Page'),
+        backgroundColor: Colors.transparent,
+      ),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.science, size: 64, color: Color(0xFF9C27B0)),
+            const SizedBox(height: 20),
+            const Text(
+              'Test Page',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 20),
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'ใช้งาน:\n'
+                'import \'../../test/sleep_test_ui_page.dart\';\n'
+                'แล้ว return SleepTestUIPage();',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Subscribe to Auto Sleep Tracker Service
@@ -262,7 +355,11 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('สถิติการนอนหลับ'),
+        //ทดสอบ
+        title: GestureDetector(
+          onTap: _onDebugTap,
+          child: const Text('สถิติการนอนหลับ'),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
