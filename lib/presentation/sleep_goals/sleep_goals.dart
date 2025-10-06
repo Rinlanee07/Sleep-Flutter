@@ -8,6 +8,7 @@ import 'widgets/goal_progress_widget.dart';
 import 'widgets/goal_card_widget.dart';
 import 'widgets/weekly_calendar_widget.dart';
 import 'edit_schedule_page.dart';
+import '../../widgets/app_background.dart';
 
 class SleepGoalsPage extends StatefulWidget {
   const SleepGoalsPage({Key? key}) : super(key: key);
@@ -62,7 +63,8 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
 
     if (_goalId != null) {
       final schedules = await _db.getSchedulesForGoal(_goalId!);
-      if (schedules.isEmpty) await _createDefaultSchedules(_goalId!);
+      if (schedules.isEmpty)
+        await _createDefaultSchedules(_goalId!);
       else {
         final monday = schedules.firstWhere(
           (s) => (s['weekday'] as int) == 1,
@@ -71,7 +73,8 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
         setState(() {
           _bedtime = (monday['bedtime'] as String?) ?? _bedtime;
           _wakeTime = (monday['wakeup_time'] as String?) ?? _wakeTime;
-          _sleepDurationMinutes = (monday['target_duration_min'] as int?) ?? _sleepDurationMinutes;
+          _sleepDurationMinutes =
+              (monday['target_duration_min'] as int?) ?? _sleepDurationMinutes;
         });
       }
     }
@@ -108,11 +111,14 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
     final weekStartStr = DateFormat('yyyy-MM-dd').format(monday);
     final weekEndStr = DateFormat('yyyy-MM-dd').format(sunday);
 
-    final List<Map<String, Object?>> rows = await (await _db.database).rawQuery('''
+    final List<Map<String, Object?>> rows = await (await _db.database).rawQuery(
+      '''
       SELECT sleep_goal_schedule_id, met, date(evaluated_at) as eval_date
       FROM sleep_goal_results
       WHERE sleep_goal_id = ? AND met = 1 AND date(evaluated_at) BETWEEN ? AND ?
-    ''', [_goalId, weekStartStr, weekEndStr]);
+    ''',
+      [_goalId, weekStartStr, weekEndStr],
+    );
 
     final tempList = List<bool>.filled(7, false);
     for (final r in rows) {
@@ -138,20 +144,20 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
 
   Future<void> _loadTodaySleepData() async {
     if (_goalId == null) return;
-    
+
     final today = DateTime.now();
     final todayWeekday = today.weekday; // 1=Monday, 7=Sunday
-    
+
     // ดึงข้อมูลจาก sleep_goal_schedules ตามวันในสัปดาห์
     final schedules = await _db.getSchedulesByWeekday(todayWeekday);
-    
+
     if (schedules.isNotEmpty) {
       // หา schedule ของ goal ปัจจุบัน
       final todaySchedule = schedules.firstWhere(
         (s) => (s['sleep_goal_id'] as int?) == _goalId,
         orElse: () => schedules.first,
       );
-      
+
       setState(() {
         _todayScheduleId = todaySchedule['id'] as int?;
         _todayBedtime = todaySchedule['bedtime'] as String?;
@@ -168,7 +174,6 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
     }
   }
 
-
   // ========================
   // Helpers: DB operations
   // ========================
@@ -183,7 +188,6 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
     final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
     return h * 60 + m;
   }
-
 
   String _formatDurationMinutes(int minutes) {
     final hours = minutes ~/ 60;
@@ -202,9 +206,9 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
   // ========================
   Future<void> _editTodayBedtime() async {
     if (_todayScheduleId == null || _todayBedtime == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ไม่พบข้อมูลตารางการนอน')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ไม่พบข้อมูลตารางการนอน')));
       return;
     }
 
@@ -224,8 +228,9 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
     );
 
     if (picked != null) {
-      final formatted = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-      
+      final formatted =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
       // อัปเดตฐานข้อมูล
       await _db.updateSchedule(_todayScheduleId!, {
         'bedtime': formatted,
@@ -241,7 +246,7 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
           backgroundColor: Theme.of(context).colorScheme.primary,
         ),
       );
-      
+
       // โหลดข้อมูลใหม่
       await _loadTodaySleepData();
     }
@@ -252,9 +257,9 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
   // ========================
   Future<void> _editTodayWakeTime() async {
     if (_todayScheduleId == null || _todayWakeTime == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ไม่พบข้อมูลตารางการนอน')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ไม่พบข้อมูลตารางการนอน')));
       return;
     }
 
@@ -274,8 +279,9 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
     );
 
     if (picked != null) {
-      final formatted = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-      
+      final formatted =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
       // อัปเดตฐานข้อมูล
       await _db.updateSchedule(_todayScheduleId!, {
         'wakeup_time': formatted,
@@ -293,7 +299,7 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
           backgroundColor: Theme.of(context).colorScheme.primary,
         ),
       );
-      
+
       // โหลดข้อมูลใหม่
       await _loadTodaySleepData();
     }
@@ -321,7 +327,7 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
 
     final bedMinutes = _timeStringToMinutes(bedtime);
     final wakeMinutes = _timeStringToMinutes(wakeTime);
-    
+
     // คำนวณระยะเวลา (ถ้าเวลาตื่นน้อยกว่าเวลานอน หมายถึงข้ามวัน)
     int durationMinutes = wakeMinutes - bedMinutes;
     if (durationMinutes <= 0) {
@@ -352,10 +358,16 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
         title: const Text('รีเซ็ตเป้าหมาย'),
         content: const Text('คุณต้องการรีเซ็ตเป้าหมายการนอนทั้งหมดหรือไม่?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ยกเลิก')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('รีเซ็ต')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ยกเลิก'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('รีเซ็ต'),
+          ),
         ],
-      )
+      ),
     );
 
     if (confirm != true) return;
@@ -380,7 +392,9 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
         });
       }
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('รีเซ็ตเป้าหมายเรียบร้อยแล้ว')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: const Text('รีเซ็ตเป้าหมายเรียบร้อยแล้ว')),
+    );
     await _loadWeeklyProgress();
   }
 
@@ -388,7 +402,8 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
   // Share progress (simple dialog)
   // ========================
   void _shareProgress() {
-    final progressText = '''
+    final progressText =
+        '''
 🌙 ความคืบหน้าการนอนของฉัน
 
 📊 สัปดาห์นี้: ${_weeklyProgress.toStringAsFixed(0)}%
@@ -396,11 +411,19 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
 ☀️ เวลาตื่น: $_wakeTime
 💤 ระยะเวลาการนอน: ${_formatDurationMinutes(_sleepDurationMinutes)}
 ''';
-    showDialog(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('แชร์ความคืบหน้า'),
-      content: Text(progressText),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ปิด'))],
-    ));
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('แชร์ความคืบหน้า'),
+        content: Text(progressText),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('ปิด'),
+          ),
+        ],
+      ),
+    );
   }
 
   // ========================
@@ -411,119 +434,150 @@ class _SleepGoalsPageState extends State<SleepGoalsPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('เป้าหมายการนอน'),
-        leading: BackButton(color: theme.colorScheme.onSurface),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: BackButton(color: Colors.white),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _resetGoals),
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.white),
+            onPressed: _resetGoals,
+          ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: EdgeInsets.all(4.w),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  GoalProgressWidget(
-                    progressPercentage: _weeklyProgress,
-                    goalTitle: 'ความคืบหน้าสัปดาห์นี้',
-                    currentValue: '${(_sleepDurationMinutes/60).toStringAsFixed(1)} ชม.',
-                    targetValue: '$_targetWeeklyGoals วัน/สัปดาห์',
-                  ),
-                  SizedBox(height: 3.h),
+      body: AppBackground(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                padding: EdgeInsets.all(4.w),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    GoalProgressWidget(
+                      progressPercentage: _weeklyProgress,
+                      goalTitle: 'ความคืบหน้าสัปดาห์นี้',
+                      currentValue:
+                          '${(_sleepDurationMinutes / 60).toStringAsFixed(1)} ชม.',
+                      targetValue: '$_targetWeeklyGoals วัน/สัปดาห์',
+                    ),
+                    SizedBox(height: 3.h),
 
-                  Text('ตารางการนอน', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                  SizedBox(height: 2.h),
+                    Text(
+                      'ตารางการนอน',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(height: 2.h),
 
-                  // ปุ่มแก้ไขตารางแยกแต่ละวัน
-                  GoalCardWidget(
-                    title: 'แก้ไขตารางรายวัน',
-                    value: '7 วัน',
-                    subtitle: 'ตั้งเวลาเข้านอน-ตื่นแยกแต่ละวัน',
-                    icon: Icons.calendar_today_rounded,
-                    onTap: () async {
-                      if (_goalId != null) {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => EditSchedulePage(goalId: _goalId!),
+                    // ปุ่มแก้ไขตารางแยกแต่ละวัน
+                    GoalCardWidget(
+                      title: 'แก้ไขตารางรายวัน',
+                      value: '7 วัน',
+                      subtitle: 'ตั้งเวลาเข้านอน-ตื่นแยกแต่ละวัน',
+                      icon: Icons.calendar_today_rounded,
+                      onTap: () async {
+                        if (_goalId != null) {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  EditSchedulePage(goalId: _goalId!),
+                            ),
+                          );
+                          // โหลดข้อมูลใหม่หลังกลับมา
+                          await _initData();
+                        }
+                      },
+                    ),
+                    SizedBox(height: 2.h),
+
+                    // ข้อมูลการนอนของวันนี้
+                    Text(
+                      'การนอนของวันนี้',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    SizedBox(height: 1.h),
+
+                    GoalCardWidget(
+                      title: 'เวลาเข้านอน',
+                      value: _todayBedtime ?? 'ยังไม่มีข้อมูล',
+                      subtitle: 'แตะเพื่อแก้ไขเวลาเข้านอนของวันนี้',
+                      icon: Icons.bedtime_rounded,
+                      onTap: _todayBedtime != null ? _editTodayBedtime : null,
+                    ),
+                    SizedBox(height: 2.h),
+
+                    GoalCardWidget(
+                      title: 'เวลาตื่น',
+                      value: _todayWakeTime ?? 'ยังไม่มีข้อมูล',
+                      subtitle: 'แตะเพื่อแก้ไขเวลาตื่นของวันนี้',
+                      icon: Icons.wb_sunny_rounded,
+                      onTap: _todayWakeTime != null ? _editTodayWakeTime : null,
+                    ),
+                    SizedBox(height: 2.h),
+
+                    GoalCardWidget(
+                      title: 'ระยะเวลาการนอน',
+                      value: _todayDuration != null
+                          ? _formatDurationMinutes(_todayDuration!)
+                          : 'ยังไม่มีข้อมูล',
+                      subtitle: 'จำนวนชั่วโมงในการนอนของวันนี้',
+                      icon: Icons.timer_rounded,
+                      onTap: null,
+                    ),
+
+                    SizedBox(height: 3.h),
+
+                    WeeklyCalendarWidget(
+                      weeklyProgress: _weeklyProgressList,
+                      currentWeekGoals: _currentWeekMetDays,
+                      targetWeeklyGoals: _targetWeeklyGoals,
+                    ),
+
+                    SizedBox(height: 3.h),
+
+                    // Action buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: _shareProgress,
+                            style: ElevatedButton.styleFrom(
+                              padding: EdgeInsets.symmetric(vertical: 2.h),
+                            ),
+                            child: const Text('แชร์ความคืบหน้า'),
                           ),
-                        );
-                        // โหลดข้อมูลใหม่หลังกลับมา
-                        await _initData();
-                      }
-                    },
-                  ),
-                  SizedBox(height: 2.h),
-
-                  // ข้อมูลการนอนของวันนี้
-                  Text('การนอนของวันนี้', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.6))),
-                  SizedBox(height: 1.h),
-
-                  GoalCardWidget(
-                    title: 'เวลาเข้านอน',
-                    value: _todayBedtime ?? 'ยังไม่มีข้อมูล',
-                    subtitle: 'แตะเพื่อแก้ไขเวลาเข้านอนของวันนี้',
-                    icon: Icons.bedtime_rounded,
-                    onTap: _todayBedtime != null ? _editTodayBedtime : null,
-                  ),
-                  SizedBox(height: 2.h),
-
-                  GoalCardWidget(
-                    title: 'เวลาตื่น',
-                    value: _todayWakeTime ?? 'ยังไม่มีข้อมูล',
-                    subtitle: 'แตะเพื่อแก้ไขเวลาตื่นของวันนี้',
-                    icon: Icons.wb_sunny_rounded,
-                    onTap: _todayWakeTime != null ? _editTodayWakeTime : null,
-                  ),
-                  SizedBox(height: 2.h),
-
-                  GoalCardWidget(
-                    title: 'ระยะเวลาการนอน',
-                    value: _todayDuration != null ? _formatDurationMinutes(_todayDuration!) : 'ยังไม่มีข้อมูล',
-                    subtitle: 'จำนวนชั่วโมงในการนอนของวันนี้',
-                    icon: Icons.timer_rounded,
-                    onTap: null,
-                  ),
-
-                  SizedBox(height: 3.h),
-
-                  WeeklyCalendarWidget(
-                    weeklyProgress: _weeklyProgressList,
-                    currentWeekGoals: _currentWeekMetDays,
-                    targetWeeklyGoals: _targetWeeklyGoals,
-                  ),
-
-                  SizedBox(height: 3.h),
-
-                  // Action buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: _shareProgress,
-                          style: ElevatedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 2.h)),
-                          child: const Text('แชร์ความคืบหน้า'),
                         ),
-                      ),
-                      SizedBox(width: 3.w),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            // ไปยังหน้ารายงาน (ถ้ามี routing)
-                            Navigator.pushNamed(context, '/sleep-analysis-detail');
-                          },
-                          style: OutlinedButton.styleFrom(padding: EdgeInsets.symmetric(vertical: 2.h)),
-                          child: const Text('ดูรายงาน'),
+                        SizedBox(width: 3.w),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () {
+                              // ไปยังหน้ารายงาน (ถ้ามี routing)
+                              Navigator.pushNamed(
+                                context,
+                                '/sleep-analysis-detail',
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.symmetric(vertical: 2.h),
+                            ),
+                            child: const Text('ดูรายงาน'),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 2.h),
-                ],
+                      ],
+                    ),
+                    SizedBox(height: 2.h),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }

@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 
 /// Custom Painter สำหรับวาดกราฟสภาพแวดล้อม (แสงและการเคลื่อนไหว)
 class EnvironmentChartPainter extends CustomPainter {
-  final List<Map<String, dynamic>> history; // expects keys: 't' (millis), 'l' (light 0-100), 'm' (motion 0-100)
+  final List<Map<String, dynamic>>
+  history; // expects keys: 't' (millis), 'l' (light 0-100), 'm' (motion 0-100)
   final int nowMillis;
   final int windowMillis;
 
@@ -23,7 +24,7 @@ class EnvironmentChartPainter extends CustomPainter {
     final h = size.height - top - bottom;
 
     // Background
-    final bg = Paint()..color = const Color(0xFF0A0E21);
+    final bg = Paint()..color = const Color.fromARGB(113, 136, 146, 196);
     canvas.drawRect(Offset.zero & size, bg);
 
     // Grid
@@ -37,8 +38,12 @@ class EnvironmentChartPainter extends CustomPainter {
 
     // High-light region shading (>=70)
     final yHighStart = top + h * (70 / 100);
-    final highPaint = Paint()..color = const Color(0xFFFFC107).withOpacity(0.08);
-    canvas.drawRect(Rect.fromLTWH(left, yHighStart, w, top + h - yHighStart), highPaint);
+    final highPaint = Paint()
+      ..color = const Color(0xFFFFC107).withOpacity(0.08);
+    canvas.drawRect(
+      Rect.fromLTWH(left, yHighStart, w, top + h - yHighStart),
+      highPaint,
+    );
 
     // Prepare points
     final minT = nowMillis - windowMillis;
@@ -90,7 +95,10 @@ class EnvironmentChartPainter extends CustomPainter {
     if (!motionFirst) canvas.drawPath(motionPath, motionPaint);
 
     // Y-axis labels (แกน Y - ค่า 0-100)
-    final labelStyle = TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 10);
+    final labelStyle = TextStyle(
+      color: Colors.white.withOpacity(0.6),
+      fontSize: 10,
+    );
     for (int i = 0; i <= 4; i++) {
       final val = (100 - i * 25).toString();
       final tp = TextPainter(
@@ -106,7 +114,8 @@ class EnvironmentChartPainter extends CustomPainter {
     for (int i = 0; i <= 4; i++) {
       final t = nowMillis - windowMillis + ((windowMillis / 4) * i).toInt();
       final dt = DateTime.fromMillisecondsSinceEpoch(t);
-      final label = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+      final label =
+          '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
       final tp = TextPainter(
         text: TextSpan(text: label, style: labelStyle),
         textDirection: TextDirection.ltr,

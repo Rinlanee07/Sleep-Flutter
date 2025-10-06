@@ -14,7 +14,7 @@ class SleepChartSection extends StatefulWidget {
 
 class _SleepChartSectionState extends State<SleepChartSection> {
   final DatabaseHelper _db = DatabaseHelper();
-  
+
   bool _loading = true;
   List<SleepData> _weeklyData = [];
   double _avg7Days = 0;
@@ -22,91 +22,89 @@ class _SleepChartSectionState extends State<SleepChartSection> {
   double _avgQuality7Days = 0;
   double _avgQuality30Days = 0;
   int _totalSessions = 0;
-  
+
   @override
   void initState() {
     super.initState();
     _loadData();
   }
-  
+
   Future<void> _loadData() async {
     setState(() => _loading = true);
-    
+
     try {
       final sessions = await _db.getSleepSessions();
       final now = DateTime.now();
-      
+
       // ข้อมูล 30 วันล่าสุด
       final thirtyDaysAgo = now.subtract(const Duration(days: 30));
       final sessions30Days = sessions.where((s) {
         final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
         return startTime != null && startTime.isAfter(thirtyDaysAgo);
       }).toList();
-      
+
       // ข้อมูล 7 วันล่าสุด
       final sevenDaysAgo = now.subtract(const Duration(days: 7));
       final sessions7Days = sessions.where((s) {
         final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
         return startTime != null && startTime.isAfter(sevenDaysAgo);
       }).toList();
-      
+
       // คำนวณค่าเฉลี่ย 30 วัน
       if (sessions30Days.isNotEmpty) {
         double totalDuration = 0;
         double totalScore = 0;
         for (final session in sessions30Days) {
-          totalDuration += ((session['total_duration_min'] as int?) ?? 0) / 60.0;
+          totalDuration += ((session['duration'] as int?) ?? 0) / 60.0;
           totalScore += (session['sleep_score'] as int?) ?? 0;
         }
         _avg30Days = totalDuration / sessions30Days.length;
         _avgQuality30Days = totalScore / sessions30Days.length;
         _totalSessions = sessions30Days.length;
       }
-      
+
       // คำนวณค่าเฉลี่ย 7 วัน
       if (sessions7Days.isNotEmpty) {
         double totalDuration = 0;
         double totalScore = 0;
         for (final session in sessions7Days) {
-          totalDuration += ((session['total_duration_min'] as int?) ?? 0) / 60.0;
+          totalDuration += ((session['duration'] as int?) ?? 0) / 60.0;
           totalScore += (session['sleep_score'] as int?) ?? 0;
         }
         _avg7Days = totalDuration / sessions7Days.length;
         _avgQuality7Days = totalScore / sessions7Days.length;
       }
-      
+
       // เตรียมข้อมูลรายวัน (7 วันล่าสุด)
       final weeklyData = <SleepData>[];
       for (int i = 6; i >= 0; i--) {
         final date = now.subtract(Duration(days: i));
         final dateStr = DateFormat('yyyy-MM-dd').format(date);
         final dayName = DateFormat('EEE').format(date);
-        
+
         final daySession = sessions.where((s) {
           final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
           if (startTime == null) return false;
           final sessionDate = DateFormat('yyyy-MM-dd').format(startTime);
           return sessionDate == dateStr;
         }).toList();
-        
+
         double totalDuration = 0;
         double totalQuality = 0;
         for (final session in daySession) {
-          totalDuration += ((session['total_duration_min'] as int?) ?? 0) / 60.0;
+          totalDuration += ((session['duration'] as int?) ?? 0) / 60.0;
           totalQuality += (session['sleep_score'] as int?) ?? 0;
         }
-        
+
         if (daySession.isNotEmpty) {
           totalQuality = totalQuality / daySession.length;
         }
-        
-        weeklyData.add(SleepData(
-          day: dayName,
-          hours: totalDuration,
-          quality: totalQuality,
-        ));
+
+        weeklyData.add(
+          SleepData(day: dayName, hours: totalDuration, quality: totalQuality),
+        );
       }
-      
+
       setState(() {
         _weeklyData = weeklyData;
         _loading = false;
@@ -127,9 +125,7 @@ class _SleepChartSectionState extends State<SleepChartSection> {
           color: Colors.white.withOpacity(0.1),
           borderRadius: BorderRadius.circular(20),
         ),
-        child: const Center(
-          child: CircularProgressIndicator(),
-        ),
+        child: const Center(child: CircularProgressIndicator()),
       );
     }
 
@@ -139,10 +135,7 @@ class _SleepChartSectionState extends State<SleepChartSection> {
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: widget.peachColor.withOpacity(0.3),
-          width: 1,
-        ),
+        border: Border.all(color: widget.peachColor.withOpacity(0.3), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,7 +153,10 @@ class _SleepChartSectionState extends State<SleepChartSection> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: widget.peachColor.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(15),
@@ -249,10 +245,16 @@ class _SleepChartSectionState extends State<SleepChartSection> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    children: _weeklyData.map((data) => _BarChartItem(
-                      data: data,
-                      maxHours: _weeklyData.map((e) => e.hours).reduce((a, b) => a > b ? a : b),
-                    )).toList(),
+                    children: _weeklyData
+                        .map(
+                          (data) => _BarChartItem(
+                            data: data,
+                            maxHours: _weeklyData
+                                .map((e) => e.hours)
+                                .reduce((a, b) => a > b ? a : b),
+                          ),
+                        )
+                        .toList(),
                   ),
                 ),
           const SizedBox(height: 12),
@@ -286,10 +288,7 @@ class _SleepChartSectionState extends State<SleepChartSection> {
                         ),
                         const Text(
                           'คะแนนเฉลี่ย',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.white70,
-                          ),
+                          style: TextStyle(fontSize: 14, color: Colors.white70),
                         ),
                       ],
                     ),
@@ -301,7 +300,6 @@ class _SleepChartSectionState extends State<SleepChartSection> {
       ),
     );
   }
-
 }
 
 class SleepData {
@@ -309,11 +307,7 @@ class SleepData {
   final double hours;
   final double quality;
 
-  SleepData({
-    required this.day,
-    required this.hours,
-    required this.quality,
-  });
+  SleepData({required this.day, required this.hours, required this.quality});
 }
 
 class _StatCard extends StatelessWidget {
@@ -336,18 +330,11 @@ class _StatCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.05),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: color.withOpacity(0.3),
-          width: 1,
-        ),
+        border: Border.all(color: color.withOpacity(0.3), width: 1),
       ),
       child: Column(
         children: [
-          Icon(
-            icon,
-            color: color,
-            size: 20,
-          ),
+          Icon(icon, color: color, size: 20),
           const SizedBox(height: 6),
           Text(
             value,
@@ -358,13 +345,7 @@ class _StatCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 10,
-              color: Colors.white70,
-            ),
-          ),
+          Text(title, style: TextStyle(fontSize: 10, color: Colors.white70)),
         ],
       ),
     );
@@ -375,10 +356,7 @@ class _BarChartItem extends StatelessWidget {
   final SleepData data;
   final double maxHours;
 
-  const _BarChartItem({
-    required this.data,
-    required this.maxHours,
-  });
+  const _BarChartItem({required this.data, required this.maxHours});
 
   @override
   Widget build(BuildContext context) {
@@ -399,18 +377,12 @@ class _BarChartItem extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           data.day,
-          style: const TextStyle(
-            fontSize: 11,
-            color: Colors.white70,
-          ),
+          style: const TextStyle(fontSize: 11, color: Colors.white70),
         ),
         const SizedBox(height: 4),
         Text(
           '${data.hours.toStringAsFixed(1)}h',
-          style: const TextStyle(
-            fontSize: 9,
-            color: Colors.white60,
-          ),
+          style: const TextStyle(fontSize: 9, color: Colors.white60),
         ),
       ],
     );
@@ -471,6 +443,7 @@ class _CircularProgressPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CircularProgressPainter oldDelegate) {
-    return oldDelegate.progress != progress || oldDelegate.backgroundColor != backgroundColor;
+    return oldDelegate.progress != progress ||
+        oldDelegate.backgroundColor != backgroundColor;
   }
 }

@@ -4,6 +4,7 @@ import 'package:sizer/sizer.dart';
 import 'dart:math';
 
 import '../../data/db_helper.dart';
+import '../../widgets/app_background.dart';
 
 /// หน้าแก้ไขตารางการนอนแยกแต่ละวัน (7 วัน)
 /// รับ goalId และแสดงตารางทั้ง 7 วัน ให้แก้ไขแยกกันได้
@@ -18,19 +19,31 @@ class EditSchedulePage extends StatefulWidget {
 
 class _EditSchedulePageState extends State<EditSchedulePage> {
   final DatabaseHelper _db = DatabaseHelper();
-  
+
   bool _loading = true;
   List<Map<String, dynamic>> _schedules = [];
   int _selectedWeekday = DateTime.now().weekday; // วันที่เลือก (1-7)
-  
+
   // ชื่อวันภาษาไทย
   static const List<String> _weekdayNames = [
-    'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'
+    'จันทร์',
+    'อังคาร',
+    'พุธ',
+    'พฤหัสบดี',
+    'ศุกร์',
+    'เสาร์',
+    'อาทิตย์',
   ];
-  
+
   // ชื่อวันแบบย่อ
   static const List<String> _weekdayShortNames = [
-    'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'
+    'จ',
+    'อ',
+    'พ',
+    'พฤ',
+    'ศ',
+    'ส',
+    'อา',
   ];
 
   @override
@@ -42,14 +55,14 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
   Future<void> _loadSchedules() async {
     try {
       setState(() => _loading = true);
-      
+
       final schedules = await _db.getSchedulesForGoal(widget.goalId);
-      
+
       // ถ้ายังไม่มี schedules ให้สร้างค่าเริ่มต้น 7 วัน
       if (schedules.isEmpty) {
         await _createDefaultSchedules();
         final newSchedules = await _db.getSchedulesForGoal(widget.goalId);
-        
+
         // สร้าง list ใหม่แล้วเรียงตาม weekday
         final sortedSchedules = List<Map<String, dynamic>>.from(newSchedules);
         sortedSchedules.sort((a, b) {
@@ -57,7 +70,7 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
           final bWeekday = b['weekday'] as int? ?? 0;
           return aWeekday.compareTo(bWeekday);
         });
-        
+
         if (mounted) {
           setState(() {
             _schedules = sortedSchedules;
@@ -72,7 +85,7 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
           final bWeekday = b['weekday'] as int? ?? 0;
           return aWeekday.compareTo(bWeekday);
         });
-        
+
         if (mounted) {
           setState(() {
             _schedules = sortedSchedules;
@@ -121,7 +134,11 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
   }
 
   // แก้ไขเวลาเข้านอน
-  Future<void> _editBedtime(int scheduleId, int weekday, String currentBedtime) async {
+  Future<void> _editBedtime(
+    int scheduleId,
+    int weekday,
+    String currentBedtime,
+  ) async {
     final picked = await showTimePicker(
       context: context,
       initialTime: _toTimeOfDay(currentBedtime),
@@ -137,45 +154,55 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
     );
 
     if (picked != null) {
-      final formatted = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-      
+      final formatted =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
       // ดึงข้อมูล schedule ปัจจุบันเพื่อคำนวณ duration
       final schedules = await _db.getSchedulesForGoal(widget.goalId);
-      final schedule = schedules.firstWhere((s) => (s['id'] as int) == scheduleId, orElse: () => {});
-      
+      final schedule = schedules.firstWhere(
+        (s) => (s['id'] as int) == scheduleId,
+        orElse: () => {},
+      );
+
       if (schedule.isNotEmpty) {
         final wakeTime = schedule['wakeup_time'] as String?;
         int? newDuration;
-        
+
         if (wakeTime != null) {
           final bedMinutes = _timeStringToMinutes(formatted);
           final wakeMinutes = _timeStringToMinutes(wakeTime);
           newDuration = wakeMinutes - bedMinutes;
           if (newDuration <= 0) newDuration += 24 * 60;
         }
-        
+
         await _db.updateSchedule(scheduleId, {
           'bedtime': formatted,
           'bedtime_minutes': _timeStringToMinutes(formatted),
           if (newDuration != null) 'target_duration_min': newDuration,
         });
       }
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('อัปเดตเวลาเข้านอนวัน${_weekdayNames[weekday - 1]}เรียบร้อย'),
+            content: Text(
+              'อัปเดตเวลาเข้านอนวัน${_weekdayNames[weekday - 1]}เรียบร้อย',
+            ),
             backgroundColor: Theme.of(context).colorScheme.primary,
           ),
         );
       }
-      
+
       await _loadSchedules();
     }
   }
 
   // แก้ไขเวลาตื่น
-  Future<void> _editWakeTime(int scheduleId, int weekday, String currentWakeTime) async {
+  Future<void> _editWakeTime(
+    int scheduleId,
+    int weekday,
+    String currentWakeTime,
+  ) async {
     final picked = await showTimePicker(
       context: context,
       initialTime: _toTimeOfDay(currentWakeTime),
@@ -191,23 +218,27 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
     );
 
     if (picked != null) {
-      final formatted = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-      
+      final formatted =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+
       // ดึงข้อมูล schedule ปัจจุบันเพื่อคำนวณ duration
       final schedules = await _db.getSchedulesForGoal(widget.goalId);
-      final schedule = schedules.firstWhere((s) => (s['id'] as int) == scheduleId, orElse: () => {});
-      
+      final schedule = schedules.firstWhere(
+        (s) => (s['id'] as int) == scheduleId,
+        orElse: () => {},
+      );
+
       if (schedule.isNotEmpty) {
         final bedtime = schedule['bedtime'] as String?;
         int? newDuration;
-        
+
         if (bedtime != null) {
           final bedMinutes = _timeStringToMinutes(bedtime);
           final wakeMinutes = _timeStringToMinutes(formatted);
           newDuration = wakeMinutes - bedMinutes;
           if (newDuration <= 0) newDuration += 24 * 60;
         }
-        
+
         await _db.updateSchedule(scheduleId, {
           'wakeup_time': formatted,
           'wakeup_minutes': _timeStringToMinutes(formatted),
@@ -216,24 +247,30 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
           if (newDuration != null) 'target_duration_min': newDuration,
         });
       }
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('อัปเดตเวลาตื่นวัน${_weekdayNames[weekday - 1]}เรียบร้อย'),
+            content: Text(
+              'อัปเดตเวลาตื่นวัน${_weekdayNames[weekday - 1]}เรียบร้อย',
+            ),
             backgroundColor: Theme.of(context).colorScheme.primary,
           ),
         );
       }
-      
+
       await _loadSchedules();
     }
   }
 
   // แก้ไขระยะเวลาการนอน
-  Future<void> _editDuration(int scheduleId, int weekday, int currentDuration) async {
+  Future<void> _editDuration(
+    int scheduleId,
+    int weekday,
+    int currentDuration,
+  ) async {
     final options = [6, 7, 8, 9, 10];
-    
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -248,34 +285,45 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
             children: [
               Text(
                 'เลือกระยะเวลาการนอน (${_weekdayNames[weekday - 1]})',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               SizedBox(height: 2.h),
-              ...options.map((h) => ListTile(
-                title: Text('$h ชั่วโมง'),
-                trailing: (currentDuration == h * 60)
-                    ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
-                    : null,
-                onTap: () async {
-                  Navigator.pop(context);
-                  await _db.updateSchedule(scheduleId, {
-                    'target_duration_min': h * 60,
-                  });
-                  
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('อัปเดตระยะเวลาวัน${_weekdayNames[weekday - 1]}เป็น $h ชั่วโมง'),
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                      ),
-                    );
-                  }
-                  
-                  await _loadSchedules();
-                },
-              )).toList(),
+              ...options
+                  .map(
+                    (h) => ListTile(
+                      title: Text('$h ชั่วโมง'),
+                      trailing: (currentDuration == h * 60)
+                          ? Icon(
+                              Icons.check,
+                              color: Theme.of(context).colorScheme.primary,
+                            )
+                          : null,
+                      onTap: () async {
+                        Navigator.pop(context);
+                        await _db.updateSchedule(scheduleId, {
+                          'target_duration_min': h * 60,
+                        });
+
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'อัปเดตระยะเวลาวัน${_weekdayNames[weekday - 1]}เป็น $h ชั่วโมง',
+                              ),
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.primary,
+                            ),
+                          );
+                        }
+
+                        await _loadSchedules();
+                      },
+                    ),
+                  )
+                  .toList(),
             ],
           ),
         );
@@ -296,7 +344,7 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
       (s) => (s['weekday'] as int) == fromWeekday,
       orElse: () => {},
     );
-    
+
     if (fromSchedule.isEmpty) return;
 
     final selectedDays = await showDialog<List<int>>(
@@ -315,7 +363,7 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
         (s) => (s['weekday'] as int) == toWeekday,
         orElse: () => {},
       );
-      
+
       if (toSchedule.isNotEmpty) {
         await _db.updateSchedule(toSchedule['id'] as int, {
           'bedtime': fromSchedule['bedtime'],
@@ -350,12 +398,12 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
         'isSleeping': false,
       };
     }
-    
+
     final schedule = _schedules.firstWhere(
       (s) => (s['weekday'] as int) == _selectedWeekday,
       orElse: () => {},
     );
-    
+
     if (schedule.isEmpty) {
       return {
         'time': '0 ชั่วโมง 0 นาที',
@@ -363,27 +411,27 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
         'isSleeping': false,
       };
     }
-    
+
     final bedtime = schedule['bedtime'] as String? ?? '22:30';
     final wakeTime = schedule['wakeup_time'] as String? ?? '06:30';
-    
+
     final bedParts = bedtime.split(':');
     final bedHour = int.tryParse(bedParts[0]) ?? 22;
     final bedMinute = int.tryParse(bedParts[1]) ?? 30;
-    
+
     final wakeParts = wakeTime.split(':');
     final wakeHour = int.tryParse(wakeParts[0]) ?? 6;
     final wakeMinute = int.tryParse(wakeParts[1]) ?? 30;
-    
+
     final now = DateTime.now();
     final currentMinutes = now.hour * 60 + now.minute;
     final bedMinutes = bedHour * 60 + bedMinute;
     final wakeMinutes = wakeHour * 60 + wakeMinute;
-    
+
     // ตรวจสอบว่าอยู่ในช่วงเวลานอนหรือไม่
     bool isSleeping = false;
     int diff = 0;
-    
+
     if (bedMinutes < wakeMinutes) {
       // กรณีไม่ข้ามวัน เช่น นอน 10:00 ตื่น 18:00
       isSleeping = currentMinutes >= bedMinutes && currentMinutes < wakeMinutes;
@@ -391,15 +439,15 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
       // กรณีข้ามวัน เช่น นอน 22:00 ตื่น 06:00
       isSleeping = currentMinutes >= bedMinutes || currentMinutes < wakeMinutes;
     }
-    
+
     if (isSleeping) {
       // คำนวณเวลาจนกว่าจะตื่น
       diff = wakeMinutes - currentMinutes;
       if (diff <= 0) diff += 24 * 60;
-      
+
       final hours = diff ~/ 60;
       final minutes = diff % 60;
-      
+
       return {
         'time': '$hours ชั่วโมง $minutes นาที',
         'label': 'จะถึงเวลาตื่น',
@@ -409,10 +457,10 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
       // คำนวณเวลาจนกว่าจะนอน
       diff = bedMinutes - currentMinutes;
       if (diff < 0) diff += 24 * 60;
-      
+
       final hours = diff ~/ 60;
       final minutes = diff % 60;
-      
+
       return {
         'time': '$hours ชั่วโมง $minutes นาที',
         'label': 'กว่าจะถึงเวลานอน',
@@ -423,15 +471,18 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     if (_loading) {
       return Scaffold(
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const Text('แก้ไขตารางการนอน'),
-          leading: BackButton(color: theme.colorScheme.onSurface),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: BackButton(color: Colors.white),
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: AppBackground(
+          child: const Center(child: CircularProgressIndicator()),
+        ),
       );
     }
 
@@ -443,11 +494,18 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
 
     if (selectedSchedule.isEmpty) {
       return Scaffold(
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const Text('แก้ไขตารางการนอน'),
-          leading: BackButton(color: theme.colorScheme.onSurface),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: BackButton(color: Colors.white),
         ),
-        body: const Center(child: Text('ไม่พบข้อมูล')),
+        body: AppBackground(
+          child: const Center(
+            child: Text('ไม่พบข้อมูล', style: TextStyle(color: Colors.white)),
+          ),
+        ),
       );
     }
 
@@ -457,205 +515,214 @@ class _EditSchedulePageState extends State<EditSchedulePage> {
     final duration = selectedSchedule['target_duration_min'] as int? ?? 480;
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('แก้ไขตารางการนอน'),
-        leading: BackButton(color: theme.colorScheme.onSurface),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: BackButton(color: Colors.white),
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            SizedBox(height: 3.h),
-            
-            // วงกลมแสดงเวลานอนและเวลาตื่น
-            Center(
-              child: SizedBox(
-                width: 80.w,
-                height: 80.w,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    _SleepCircle(
-                      bedtime: bedtime,
-                      wakeTime: wakeTime,
-                    ),
-                    // นับถอยหลังตรงกลาง
-                    Builder(
-                      builder: (context) {
-                        final timeInfo = _getTimeUntilBedtime();
-                        final isSleeping = timeInfo['isSleeping'] as bool;
-                        
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              isSleeping ? 'อีก' : 'เหลืออีก',
-                              style: TextStyle(
-                                color: theme.colorScheme.onSurface.withOpacity(0.7),
-                                fontSize: 12.sp,
+      body: AppBackground(
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              SizedBox(height: 3.h),
+
+              // วงกลมแสดงเวลานอนและเวลาตื่น
+              Center(
+                child: SizedBox(
+                  width: 80.w,
+                  height: 80.w,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      _SleepCircle(bedtime: bedtime, wakeTime: wakeTime),
+                      // นับถอยหลังตรงกลาง
+                      Builder(
+                        builder: (context) {
+                          final timeInfo = _getTimeUntilBedtime();
+                          final isSleeping = timeInfo['isSleeping'] as bool;
+
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                isSleeping ? 'อีก' : 'เหลืออีก',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12.sp,
+                                ),
                               ),
-                            ),
-                            SizedBox(height: 0.5.h),
-                            Text(
-                              timeInfo['time'] as String,
-                              style: TextStyle(
-                                color: isSleeping 
-                                    ? Colors.orangeAccent 
-                                    : theme.colorScheme.onSurface,
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.bold,
+                              SizedBox(height: 0.5.h),
+                              Text(
+                                timeInfo['time'] as String,
+                                style: TextStyle(
+                                  color: isSleeping
+                                      ? Colors.orangeAccent
+                                      : Colors.white,
+                                  fontSize: 16.sp,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                textAlign: TextAlign.center,
                               ),
-                              textAlign: TextAlign.center,
-                            ),
-                            SizedBox(height: 0.5.h),
-                            Text(
-                              timeInfo['label'] as String,
-                              style: TextStyle(
-                                color: theme.colorScheme.onSurface.withOpacity(0.7),
-                                fontSize: 11.sp,
+                              SizedBox(height: 0.5.h),
+                              Text(
+                                timeInfo['label'] as String,
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11.sp,
+                                ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
 
-            SizedBox(height: 4.h),
+              SizedBox(height: 4.h),
 
-            // วันต่างๆ เป็นวงกลม 7 อัน
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4.w),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: List.generate(7, (index) {
-                  final weekday = index + 1;
-                  final isSelected = weekday == _selectedWeekday;
-                  
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedWeekday = weekday;
-                      });
-                    },
-                    child: Container(
-                      width: 11.w,
-                      height: 11.w,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isSelected
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.surfaceVariant,
-                        border: Border.all(
+              // วันต่างๆ เป็นวงกลม 7 อัน
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4.w),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(7, (index) {
+                    final weekday = index + 1;
+                    final isSelected = weekday == _selectedWeekday;
+
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedWeekday = weekday;
+                        });
+                      },
+                      child: Container(
+                        width: 11.w,
+                        height: 11.w,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
                           color: isSelected
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outline.withOpacity(0.3),
-                          width: 2,
-                        ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          _weekdayShortNames[index],
-                          style: TextStyle(
+                              ? Colors.blue
+                              : Colors.white.withOpacity(0.2),
+                          border: Border.all(
                             color: isSelected
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurfaceVariant,
-                            fontSize: 11.sp,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                ? Colors.blue
+                                : Colors.white.withOpacity(0.3),
+                            width: 2,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            _weekdayShortNames[index],
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : Colors.white70,
+                              fontSize: 11.sp,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }),
-              ),
-            ),
-
-            SizedBox(height: 4.h),
-
-            // ข้อมูลเวลานอน เวลาตื่น และจำนวนชั่วโมง
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6.w),
-              child: Container(
-                padding: EdgeInsets.all(4.w),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceVariant.withOpacity(0.5),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: theme.colorScheme.outline.withOpacity(0.3),
-                  ),
+                    );
+                  }),
                 ),
-                child: Column(
-                  children: [
-                    // ชื่อวัน
-                    Text(
-                      _weekdayNames[_selectedWeekday - 1],
-                      style: TextStyle(
-                        fontSize: 18.sp,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
+              ),
+
+              SizedBox(height: 4.h),
+
+              // ข้อมูลเวลานอน เวลาตื่น และจำนวนชั่วโมง
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6.w),
+                child: Container(
+                  padding: EdgeInsets.all(4.w),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withOpacity(0.2)),
+                  ),
+                  child: Column(
+                    children: [
+                      // ชื่อวัน
+                      Text(
+                        _weekdayNames[_selectedWeekday - 1],
+                        style: TextStyle(
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 2.h),
-                    
-                    // เวลาเริ่มนอน
-                    _InfoRow(
-                      icon: Icons.bedtime,
-                      iconColor: Colors.deepPurpleAccent,
-                      label: 'เวลาเริ่มนอน',
-                      value: bedtime,
-                      isEditable: true,
-                      onTap: () => _editBedtime(scheduleId, _selectedWeekday, bedtime),
-                    ),
-                    SizedBox(height: 2.h),
-                    
-                    // เวลาตื่น
-                    _InfoRow(
-                      icon: Icons.alarm,
-                      iconColor: Colors.pinkAccent,
-                      label: 'เวลาตื่น',
-                      value: wakeTime,
-                      isEditable: true,
-                      onTap: () => _editWakeTime(scheduleId, _selectedWeekday, wakeTime),
-                    ),
-                    SizedBox(height: 2.h),
-                    
-                    // จำนวนชั่วโมง
-                    _InfoRow(
-                      icon: Icons.timelapse,
-                      iconColor: Colors.blueAccent,
-                      label: 'จำนวนชั่วโมง',
-                      value: '${(duration / 60).toStringAsFixed(1)} ชั่วโมง',
-                      isEditable: true,
-                      onTap: () => _editDuration(scheduleId, _selectedWeekday, duration),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                      SizedBox(height: 2.h),
 
-            SizedBox(height: 2.h),
+                      // เวลาเริ่มนอน
+                      _InfoRow(
+                        icon: Icons.bedtime,
+                        iconColor: Colors.deepPurpleAccent,
+                        label: 'เวลาเริ่มนอน',
+                        value: bedtime,
+                        isEditable: true,
+                        onTap: () =>
+                            _editBedtime(scheduleId, _selectedWeekday, bedtime),
+                      ),
+                      SizedBox(height: 2.h),
 
-            // ปุ่มคัดลอกตาราง
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6.w),
-              child: ElevatedButton.icon(
-                onPressed: () => _copySchedule(_selectedWeekday),
-                icon: const Icon(Icons.copy),
-                label: const Text('คัดลอกตารางไปวันอื่น'),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: Size(double.infinity, 6.h),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                      // เวลาตื่น
+                      _InfoRow(
+                        icon: Icons.alarm,
+                        iconColor: Colors.pinkAccent,
+                        label: 'เวลาตื่น',
+                        value: wakeTime,
+                        isEditable: true,
+                        onTap: () => _editWakeTime(
+                          scheduleId,
+                          _selectedWeekday,
+                          wakeTime,
+                        ),
+                      ),
+                      SizedBox(height: 2.h),
+
+                      // จำนวนชั่วโมง
+                      _InfoRow(
+                        icon: Icons.timelapse,
+                        iconColor: Colors.blueAccent,
+                        label: 'จำนวนชั่วโมง',
+                        value: '${(duration / 60).toStringAsFixed(1)} ชั่วโมง',
+                        isEditable: true,
+                        onTap: () => _editDuration(
+                          scheduleId,
+                          _selectedWeekday,
+                          duration,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
 
-            SizedBox(height: 3.h),
-          ],
+              SizedBox(height: 2.h),
+
+              // ปุ่มคัดลอกตาราง
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6.w),
+                child: ElevatedButton.icon(
+                  onPressed: () => _copySchedule(_selectedWeekday),
+                  icon: const Icon(Icons.copy),
+                  label: const Text('คัดลอกตารางไปวันอื่น'),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: Size(double.infinity, 6.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+
+              SizedBox(height: 3.h),
+            ],
+          ),
         ),
       ),
     );
@@ -684,7 +751,7 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    
+
     final content = Padding(
       padding: EdgeInsets.symmetric(vertical: 1.h),
       child: Row(
@@ -695,11 +762,7 @@ class _InfoRow extends StatelessWidget {
               color: iconColor.withOpacity(0.2),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(
-              icon,
-              color: iconColor,
-              size: 20.sp,
-            ),
+            child: Icon(icon, color: iconColor, size: 20.sp),
           ),
           SizedBox(width: 3.w),
           Expanded(
@@ -708,10 +771,7 @@ class _InfoRow extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: theme.colorScheme.onSurface.withOpacity(0.7),
-                  ),
+                  style: TextStyle(fontSize: 12.sp, color: Colors.white70),
                 ),
                 SizedBox(height: 0.3.h),
                 Text(
@@ -719,17 +779,13 @@ class _InfoRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16.sp,
                     fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
+                    color: Colors.white,
                   ),
                 ),
               ],
             ),
           ),
-          if (isEditable)
-            Icon(
-              Icons.chevron_right,
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
-            ),
+          if (isEditable) Icon(Icons.chevron_right, color: Colors.white70),
         ],
       ),
     );
@@ -741,7 +797,7 @@ class _InfoRow extends StatelessWidget {
         child: content,
       );
     }
-    
+
     return content;
   }
 }
@@ -751,11 +807,8 @@ class _SleepCircle extends StatelessWidget {
   final String bedtime;
   final String wakeTime;
 
-  const _SleepCircle({
-    Key? key,
-    required this.bedtime,
-    required this.wakeTime,
-  }) : super(key: key);
+  const _SleepCircle({Key? key, required this.bedtime, required this.wakeTime})
+    : super(key: key);
 
   int _timeToMinutes(String time) {
     final parts = time.split(':');
@@ -787,36 +840,38 @@ class _SleepCircle extends StatelessWidget {
             ),
             // ไอคอนเวลานอน
             Positioned(
-              left: size.width / 2 + (size.width / 2 - 40) * cos(startAngle) - 18,
-              top: size.height / 2 + (size.height / 2 - 40) * sin(startAngle) - 18,
+              left:
+                  size.width / 2 + (size.width / 2 - 40) * cos(startAngle) - 18,
+              top:
+                  size.height / 2 +
+                  (size.height / 2 - 40) * sin(startAngle) -
+                  18,
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: const BoxDecoration(
                   color: Colors.deepPurpleAccent,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.bedtime,
-                  color: Colors.white,
-                  size: 24,
-                ),
+                child: const Icon(Icons.bedtime, color: Colors.white, size: 24),
               ),
             ),
             // ไอคอนเวลาตื่น
             Positioned(
-              left: size.width / 2 + (size.width / 2 - 40) * cos(startAngle + sweepAngle) - 18,
-              top: size.height / 2 + (size.height / 2 - 40) * sin(startAngle + sweepAngle) - 18,
+              left:
+                  size.width / 2 +
+                  (size.width / 2 - 40) * cos(startAngle + sweepAngle) -
+                  18,
+              top:
+                  size.height / 2 +
+                  (size.height / 2 - 40) * sin(startAngle + sweepAngle) -
+                  18,
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: const BoxDecoration(
                   color: Colors.pinkAccent,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.alarm,
-                  color: Colors.white,
-                  size: 24,
-                ),
+                child: const Icon(Icons.alarm, color: Colors.white, size: 24),
               ),
             ),
           ],
@@ -926,7 +981,8 @@ class _SleepCirclePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SleepCirclePainter oldDelegate) {
-    return oldDelegate.startAngle != startAngle || oldDelegate.sweepAngle != sweepAngle;
+    return oldDelegate.startAngle != startAngle ||
+        oldDelegate.sweepAngle != sweepAngle;
   }
 }
 
@@ -951,14 +1007,16 @@ class _CopyScheduleDialogState extends State<_CopyScheduleDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('คัดลอกตารางวัน${widget.weekdayNames[widget.fromWeekday - 1]}'),
+      title: Text(
+        'คัดลอกตารางวัน${widget.weekdayNames[widget.fromWeekday - 1]}',
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: List.generate(7, (index) {
             final weekday = index + 1;
             if (weekday == widget.fromWeekday) return const SizedBox.shrink();
-            
+
             return CheckboxListTile(
               title: Text(widget.weekdayNames[index]),
               value: _selectedDays.contains(weekday),

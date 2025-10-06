@@ -7,8 +7,7 @@ import '../../data/db_helper.dart';
 import 'widgets/modern_sleep_chart_painter.dart';
 import 'widgets/sleep_pie_chart_painter.dart';
 import 'services/auto_sleep_tracker_service.dart';
-
-
+import '../../widgets/app_background.dart';
 
 /// หน้าสถิติการนอนหลับแบบรวม
 /// แสดงกราฟการนอน 8 ชม.ล่าสุด และสถิติการนอนแบบปกติ
@@ -22,30 +21,30 @@ class SleepStatisticsPage extends StatefulWidget {
 class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
   final DatabaseHelper _db = DatabaseHelper();
   final AutoSleepTrackerService _autoSleepTracker = AutoSleepTrackerService();
-  
+
   bool _loading = true;
   List<Map<String, dynamic>> _sleepSessions = [];
   List<Map<String, dynamic>> _weeklyData = [];
-  
+
   // ข้อมูลสำหรับกราฟ tracking (ดึงจาก Auto Sleep Tracker Service)
   List<Map<String, dynamic>> _trackingHistory = [];
   List<Map<String, dynamic>> _trackingSegments = [];
   bool _isTracking = false;
   bool _hasDetectedSleep = false; // เพิ่ม: ตรวจพบว่านอนจริงหรือยัง
   String _trackingStatus = '';
-  
+
   // Stream subscription
   Timer? _updateTimer; // เปลี่ยนจาก StreamSubscription เป็น Timer
-  
+
   // สถิติรวม
   double _avgSleepDuration = 0;
-  double _avgMoodScore = 0; // เปลี่ยนจาก _avgSleepScore เป็น mood score
-  double _totalSleepHours = 0; // เปลี่ยนจาก _totalSessions เป็นชั่วโมงรวม
+  double _avgSleepScore = 0; // คะแนนการนอนเฉลี่ย (0-100)
+  double _totalSleepHours = 0; // ชั่วโมงรวม 30 วัน
   String _sleepQuality = '-';
-  
+
   // ข้อมูลการนอนวันนี้
   Map<String, dynamic>? _todaySleepData;
-  
+
   // สำหรับเปิดหน้าทดสอบ (กด AppBar 5 ครั้ง)
   int _debugTapCount = 0;
   Timer? _debugTapTimer;
@@ -68,13 +67,13 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
   /// ฟังก์ชันสำหรับเปิดหน้าทดสอบ (Developer Mode)
   void _onDebugTap() {
     _debugTapCount++;
-    
+
     // รีเซ็ตตัวนับหลัง 2 วินาที
     _debugTapTimer?.cancel();
     _debugTapTimer = Timer(const Duration(seconds: 2), () {
       _debugTapCount = 0;
     });
-    
+
     // ถ้ากด 5 ครั้ง เปิดหน้าทดสอบ
     if (_debugTapCount >= 5) {
       _debugTapCount = 0;
@@ -165,24 +164,24 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
       }
     });
   }
-  
+
   /// อัปเดตข้อมูลการติดตาม
   void _updateTrackingData() async {
     final currentData = _autoSleepTracker.getCurrentTrackingData();
-    
+
     // ✅ แสดงกราฟทันที โดยไม่ต้องรอตรวจจับว่านอนจริง
     // ถ้ามีข้อมูลจาก AutoSleepTracker ให้ใช้เลย
     // ถ้าไม่มี ให้ดึงจาก database (สำหรับข้อมูลทดสอบ)
     List<Map<String, dynamic>> historyData = currentData.classificationHistory;
     List<Map<String, dynamic>> segmentsData = currentData.sleepSegments;
-    
+
     // ถ้าไม่มีข้อมูลจาก AutoSleepTracker ให้ดึงจาก database
     if (historyData.isEmpty) {
       final dbData = await _loadSensorDataFromDatabase();
       historyData = dbData['history'] as List<Map<String, dynamic>>;
       segmentsData = dbData['segments'] as List<Map<String, dynamic>>;
     }
-    
+
     setState(() {
       _trackingHistory = historyData;
       _trackingSegments = segmentsData;
@@ -191,14 +190,14 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
       _trackingStatus = currentData.status;
     });
   }
-  
+
   /// ดึงข้อมูล sensor จากฐานข้อมูล 8 ชั่วโมงล่าสุด
   Future<Map<String, dynamic>> _loadSensorDataFromDatabase() async {
     try {
       final database = await _db.database;
       final now = DateTime.now();
       final eightHoursAgo = now.subtract(const Duration(hours: 8));
-      
+
       // ดึงข้อมูล sensor data 8 ชั่วโมงล่าสุด
       final sensorData = await database.query(
         'sleep_sensor_data',
@@ -206,16 +205,19 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
         whereArgs: [eightHoursAgo.toIso8601String()],
         orderBy: 'start_time DESC',
       );
-      
+
       // แปลงเป็นรูปแบบที่กราฟต้องการ
       List<Map<String, dynamic>> history = [];
       for (final data in sensorData) {
-        final startTime = DateTime.tryParse(data['start_time'] as String? ?? '');
+        final startTime = DateTime.tryParse(
+          data['start_time'] as String? ?? '',
+        );
         if (startTime != null) {
-          final confidence = ((data['stage_confidence'] as double?) ?? 0.0) * 100;
+          final confidence =
+              ((data['stage_confidence'] as double?) ?? 0.0) * 100;
           final movement = ((data['movement_level'] as double?) ?? 0.0) * 100;
           final light = ((data['light_level'] as double?) ?? 0.0) * 100;
-          
+
           history.add({
             't': startTime.millisecondsSinceEpoch,
             'c': confidence.toInt(),
@@ -224,7 +226,7 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
           });
         }
       }
-      
+
       return {
         'history': history,
         'segments': <Map<String, dynamic>>[], // segments จะดึงแยกถ้าต้องการ
@@ -240,13 +242,13 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
 
   Future<void> _loadData() async {
     setState(() => _loading = true);
-    
+
     try {
       // โหลดข้อมูลการนอน 30 วันล่าสุด
       final sessions = await _db.getSleepSessions();
       final now = DateTime.now();
       final thirtyDaysAgo = now.subtract(const Duration(days: 30));
-      
+
       final recentSessions = sessions.where((s) {
         final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
         return startTime != null && startTime.isAfter(thirtyDaysAgo);
@@ -255,41 +257,41 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
       // คำนวณสถิติ
       if (recentSessions.isNotEmpty) {
         double totalDuration = 0;
-        double totalMoodScore = 0;
-        int moodCount = 0;
-        
+        double totalSleepScore = 0;
+        int scoreCount = 0;
+
         for (final session in recentSessions) {
           final duration = (session['duration'] as int?) ?? 0;
           totalDuration += duration;
-          
-          // ดึง mood score จากตาราง morning_moods
-          final sessionId = session['id'] as int?;
-          if (sessionId != null) {
-            final moods = await _db.getMoodsBySessionId(sessionId);
-            if (moods.isNotEmpty) {
-              final moodScore = (moods.first['mood_score'] as int?) ?? 0;
-              totalMoodScore += moodScore;
-              moodCount++;
-            }
+
+          // ดึง sleep score จากตาราง sleep_sessions
+          final sleepScore = (session['sleep_score'] as int?) ?? 0;
+          if (sleepScore > 0) {
+            totalSleepScore += sleepScore;
+            scoreCount++;
           }
         }
-        
+
         // คำนวณค่าเฉลี่ย
         _avgSleepDuration = totalDuration / recentSessions.length;
         _totalSleepHours = totalDuration / 60; // แปลงเป็นชั่วโมง
-        _avgMoodScore = moodCount > 0 ? totalMoodScore / moodCount : 0;
-        
-        // ประเมินคุณภาพการนอนจาก mood score (1-5)
-        if (_avgMoodScore >= 4.5) {
+        _avgSleepScore = scoreCount > 0 ? totalSleepScore / scoreCount : 0;
+
+        // ประเมินคุณภาพการนอนจาก sleep score (0-100)
+        if (_avgSleepScore >= 90) {
+          _sleepQuality = 'ยอดเยี่ยม';
+        } else if (_avgSleepScore >= 75) {
           _sleepQuality = 'ดีมาก';
-        } else if (_avgMoodScore >= 3.5) {
+        } else if (_avgSleepScore >= 60) {
           _sleepQuality = 'ดี';
-        } else if (_avgMoodScore >= 2.5) {
+        } else if (_avgSleepScore >= 45) {
           _sleepQuality = 'พอใช้';
-        } else if (_avgMoodScore >= 1) {
+        } else if (_avgSleepScore >= 30) {
           _sleepQuality = 'ควรปรับปรุง';
+        } else if (_avgSleepScore > 0) {
+          _sleepQuality = 'ต้องปรับปรุงเร่งด่วน';
         } else {
-          _sleepQuality = '-'; // ยังไม่มีข้อมูล mood
+          _sleepQuality = '-'; // ยังไม่มีข้อมูล
         }
       }
 
@@ -298,7 +300,7 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
       for (int i = 6; i >= 0; i--) {
         final date = now.subtract(Duration(days: i));
         final dateStr = DateFormat('yyyy-MM-dd').format(date);
-        
+
         // หาข้อมูลการนอนของวันนั้น
         final daySession = recentSessions.where((s) {
           final startTime = DateTime.tryParse(s['start_time'] as String? ?? '');
@@ -306,12 +308,12 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
           final sessionDate = DateFormat('yyyy-MM-dd').format(startTime);
           return sessionDate == dateStr;
         }).toList();
-        
+
         double totalDuration = 0;
         for (final session in daySession) {
           totalDuration += ((session['duration'] as int?) ?? 0) / 60.0;
         }
-        
+
         weeklyData.add({
           'date': date,
           'duration': totalDuration,
@@ -338,21 +340,21 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final sessions = await _db.getSleepSessionsByDate(today);
-      
+
       if (sessions.isEmpty) {
         _todaySleepData = null;
         return;
       }
-      
+
       // เอา session ล่าสุดของวันนี้
       final session = sessions.first;
       final sessionId = session['id'] as int?;
-      
+
       if (sessionId == null) {
         _todaySleepData = null;
         return;
       }
-      
+
       // ดึงข้อมูล sensor data
       final database = await _db.database;
       final sensorData = await database.query(
@@ -360,17 +362,17 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
         where: 'sleep_session_id = ?',
         whereArgs: [sessionId],
       );
-      
+
       // คำนวณสัดส่วนแต่ละ stage
       int deepMinutes = 0;
       int lightMinutes = 0;
       int remMinutes = 0;
       int awakeMinutes = 0;
-      
+
       for (final data in sensorData) {
         final stage = data['sleep_stage'] as String? ?? '';
         final duration = data['duration'] as int? ?? 1;
-        
+
         switch (stage) {
           case 'DEEP':
             deepMinutes += duration;
@@ -386,9 +388,10 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
             break;
         }
       }
-      
-      final totalMinutes = deepMinutes + lightMinutes + remMinutes + awakeMinutes;
-      
+
+      final totalMinutes =
+          deepMinutes + lightMinutes + remMinutes + awakeMinutes;
+
       _todaySleepData = {
         'deepMinutes': deepMinutes,
         'lightMinutes': lightMinutes,
@@ -408,7 +411,7 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         //ทดสอบ
         title: GestureDetector(
@@ -418,31 +421,33 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: EdgeInsets.all(4.w),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 1. กราฟวงกลมการนอนวันนี้
-                  _buildTodayPieChart(theme),
-                  SizedBox(height: 3.h),
+      body: AppBackground(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                padding: EdgeInsets.all(4.w),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 1. กราฟวงกลมการนอนวันนี้
+                    _buildTodayPieChart(theme),
+                    SizedBox(height: 3.h),
 
-                  // 2. กราฟการนอน 8 ชม.ล่าสุด (กำลังติดตาม)
-                  _buildTrackingChart(theme),
-                  SizedBox(height: 3.h),
+                    // 2. กราฟการนอน 8 ชม.ล่าสุด (กำลังติดตาม)
+                    _buildTrackingChart(theme),
+                    SizedBox(height: 3.h),
 
-                  // 3. กราฟสถิติรายสัปดาห์
-                  _buildWeeklyChart(theme),
-                  SizedBox(height: 3.h),
+                    // 3. กราฟสถิติรายสัปดาห์
+                    _buildWeeklyChart(theme),
+                    SizedBox(height: 3.h),
 
-                  // 4. สถิติรวม 30 วัน
-                  _buildSummaryCards(theme),
-                  SizedBox(height: 3.h),
-                ],
+                    // 4. สถิติรวม 30 วัน
+                    _buildSummaryCards(theme),
+                    SizedBox(height: 3.h),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
@@ -466,7 +471,11 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                     ),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.pie_chart, color: Colors.white, size: 18.sp),
+                  child: Icon(
+                    Icons.pie_chart,
+                    color: Colors.white,
+                    size: 18.sp,
+                  ),
                 ),
                 SizedBox(width: 3.w),
                 Text(
@@ -552,7 +561,11 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildLegendItem('นอนลึก', const Color(0xFF1976D2), deepMinutes),
-              _buildLegendItem('นอนตื้น', const Color(0xFF42A5F5), lightMinutes),
+              _buildLegendItem(
+                'นอนตื้น',
+                const Color(0xFF42A5F5),
+                lightMinutes,
+              ),
             ],
           ),
           SizedBox(height: 1.h),
@@ -574,10 +587,7 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
         Container(
           width: 12,
           height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         SizedBox(width: 1.w),
         Text(
@@ -615,7 +625,9 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
               child: _buildStatCard(
                 theme: theme,
                 title: 'คะแนนเฉลี่ย',
-                value: _avgMoodScore > 0 ? _avgMoodScore.toStringAsFixed(1) : '-',
+                value: _avgSleepScore > 0
+                    ? _avgSleepScore.toStringAsFixed(1)
+                    : '-',
                 icon: Icons.star,
                 color: const Color(0xFFFFC107),
               ),
@@ -704,7 +716,7 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                 padding: EdgeInsets.all(2.w),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: _isTracking 
+                    colors: _isTracking
                         ? [const Color(0xFF4CAF50), const Color(0xFF8BC34A)]
                         : [const Color(0xFF9E9E9E), const Color(0xFFBDBDBD)],
                   ),
@@ -728,17 +740,21 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                       ),
                     ),
                     Text(
-                      _isTracking 
-                          ? (_hasDetectedSleep 
-                              ? 'กำลังบันทึก (${_trackingHistory.length} จุดข้อมูล)'
-                              : 'กำลังตรวจจับการนอน...')
-                          : _trackingStatus.isEmpty 
-                              ? 'ไม่ได้ติดตาม'
-                              : _trackingStatus,
+                      _isTracking
+                          ? (_hasDetectedSleep
+                                ? 'กำลังบันทึก (${_trackingHistory.length} จุดข้อมูล)'
+                                : 'กำลังตรวจจับการนอน...')
+                          : _trackingStatus.isEmpty
+                          ? 'ไม่ได้ติดตาม'
+                          : _trackingStatus,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: _isTracking
-                            ? (_hasDetectedSleep ? const Color(0xFF4CAF50) : const Color(0xFFFFC107))
-                            : theme.textTheme.bodySmall?.color?.withOpacity(0.6),
+                            ? (_hasDetectedSleep
+                                  ? const Color(0xFF4CAF50)
+                                  : const Color(0xFFFFC107))
+                            : theme.textTheme.bodySmall?.color?.withOpacity(
+                                0.6,
+                              ),
                       ),
                     ),
                   ],
@@ -760,13 +776,15 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                           Icon(
                             Icons.info_outline,
                             size: 40.sp,
-                            color: theme.textTheme.bodySmall?.color?.withOpacity(0.3),
+                            color: theme.textTheme.bodySmall?.color
+                                ?.withOpacity(0.3),
                           ),
                           SizedBox(height: 1.h),
                           Text(
                             'ไม่มีข้อมูลการติดตาม',
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.textTheme.bodySmall?.color?.withOpacity(0.5),
+                              color: theme.textTheme.bodySmall?.color
+                                  ?.withOpacity(0.5),
                             ),
                           ),
                           SizedBox(height: 0.5.h),
@@ -775,7 +793,8 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                                 ? 'กำลังรอตรวจจับว่านอนจริง...'
                                 : 'ระบบจะติดตามอัตโนมัติตามเวลาที่ตั้งไว้',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.textTheme.bodySmall?.color?.withOpacity(0.4),
+                              color: theme.textTheme.bodySmall?.color
+                                  ?.withOpacity(0.4),
                             ),
                           ),
                         ],
@@ -801,7 +820,9 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
       return const SizedBox.shrink();
     }
 
-    final maxDuration = _weeklyData.map((d) => d['duration'] as double).reduce((a, b) => a > b ? a : b);
+    final maxDuration = _weeklyData
+        .map((d) => d['duration'] as double)
+        .reduce((a, b) => a > b ? a : b);
 
     return Container(
       padding: EdgeInsets.all(4.w),
@@ -842,7 +863,9 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
               children: _weeklyData.map((data) {
                 final duration = data['duration'] as double;
                 final dayName = data['dayName'] as String;
-                final heightPercent = maxDuration > 0 ? (duration / maxDuration) : 0;
+                final heightPercent = maxDuration > 0
+                    ? (duration / maxDuration)
+                    : 0;
 
                 return Expanded(
                   child: Padding(
@@ -864,10 +887,19 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: duration >= 7
-                                  ? [const Color(0xFF4CAF50), const Color(0xFF8BC34A)]
+                                  ? [
+                                      const Color(0xFF4CAF50),
+                                      const Color(0xFF8BC34A),
+                                    ]
                                   : duration >= 6
-                                      ? [const Color(0xFF2196F3), const Color(0xFF03A9F4)]
-                                      : [const Color(0xFFFF9800), const Color(0xFFFFC107)],
+                                  ? [
+                                      const Color(0xFF2196F3),
+                                      const Color(0xFF03A9F4),
+                                    ]
+                                  : [
+                                      const Color(0xFFFF9800),
+                                      const Color(0xFFFFC107),
+                                    ],
                               begin: Alignment.bottomCenter,
                               end: Alignment.topCenter,
                             ),
@@ -912,7 +944,9 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
         ),
         SizedBox(height: 2.h),
         ...recentSessions.map((session) {
-          final startTime = DateTime.tryParse(session['start_time'] as String? ?? '');
+          final startTime = DateTime.tryParse(
+            session['start_time'] as String? ?? '',
+          );
           final duration = (session['duration'] as int?) ?? 0;
           final score = (session['sleep_score'] as int?) ?? 0;
           final qualityInt = (session['sleep_quality'] as int?) ?? 0;
@@ -924,9 +958,7 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
             decoration: BoxDecoration(
               color: theme.cardColor,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: theme.dividerColor,
-              ),
+              border: Border.all(color: theme.dividerColor),
             ),
             child: Row(
               children: [
@@ -959,7 +991,9 @@ class _SleepStatisticsPageState extends State<SleepStatisticsPage> {
                       Text(
                         '$quality • ${(duration / 60).toStringAsFixed(1)} ชม.',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
+                          color: theme.textTheme.bodySmall?.color?.withOpacity(
+                            0.6,
+                          ),
                         ),
                       ),
                     ],

@@ -13,7 +13,8 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   static Database? _database;
-  static const int _dbVersion = 1; // เริ่มต้นเป็นเวอร์ชัน 1 สำหรับ schema ปัจจุบัน
+  static const int _dbVersion =
+      1; // เริ่มต้นเป็นเวอร์ชัน 1 สำหรับ schema ปัจจุบัน
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -23,11 +24,7 @@ class DatabaseHelper {
 
   Future<Database> _initDatabase() async {
     final path = join(await getDatabasesPath(), 'sleep_tracker.db');
-    return await openDatabase(
-      path,
-      version: _dbVersion,
-      onCreate: _onCreate,
-    );
+    return await openDatabase(path, version: _dbVersion, onCreate: _onCreate);
   }
 
   // ============================
@@ -179,13 +176,22 @@ class DatabaseHelper {
 
   Future<int> updateSleepGoal(int id, Map<String, dynamic> goal) async {
     final db = await database;
-    return await db.update('sleep_goals', goal, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'sleep_goals',
+      goal,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<int> deleteSleepGoal(int id) async {
     final db = await database;
     // ลบ schedule ที่เกี่ยวข้องก่อน แล้วค่อยลบ goal
-    await db.delete('sleep_goal_schedules', where: 'sleep_goal_id = ?', whereArgs: [id]);
+    await db.delete(
+      'sleep_goal_schedules',
+      where: 'sleep_goal_id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('sleep_goals', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -203,7 +209,7 @@ class DatabaseHelper {
       'sleep_goal_schedules',
       where: 'weekday = ? AND is_active = 1',
       whereArgs: [weekday],
-      orderBy: 'sleep_goal_id'
+      orderBy: 'sleep_goal_id',
     );
   }
 
@@ -213,18 +219,27 @@ class DatabaseHelper {
       'sleep_goal_schedules',
       where: 'sleep_goal_id = ?',
       whereArgs: [goalId],
-      orderBy: 'weekday'
+      orderBy: 'weekday',
     );
   }
 
   Future<int> updateSchedule(int id, Map<String, dynamic> schedule) async {
     final db = await database;
-    return await db.update('sleep_goal_schedules', schedule, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'sleep_goal_schedules',
+      schedule,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<int> deleteSchedule(int id) async {
     final db = await database;
-    return await db.delete('sleep_goal_schedules', where: 'id = ?', whereArgs: [id]);
+    return await db.delete(
+      'sleep_goal_schedules',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   // ============================
@@ -246,7 +261,7 @@ class DatabaseHelper {
       'sleep_sessions',
       where: 'date = ?',
       whereArgs: [date],
-      orderBy: 'start_time DESC'
+      orderBy: 'start_time DESC',
     );
   }
 
@@ -285,7 +300,8 @@ class DatabaseHelper {
           'end_time': stageEnd,
           'duration': stageMinutes,
           'sleep_stage': stage['stage'] ?? stage['sleepStage'] ?? 'UNKNOWN',
-          'sleep_segment_type': stage['sleepSegmentType'] ?? stage['segment'] ?? null,
+          'sleep_segment_type':
+              stage['sleepSegmentType'] ?? stage['segment'] ?? null,
           'stage_confidence': (stage['confidence'] ?? 0.8),
           'heart_rate': stage['heartRate'] ?? null,
           'movement_level': stage['movement'] ?? null,
@@ -309,23 +325,32 @@ class DatabaseHelper {
 
   Future<void> _updateSessionSummary(Transaction txn, int sessionId) async {
     // คำนวณเวลารวมของแต่ละ sleep stage (หน่วยเป็นนาที)
-    final List<Map<String, Object?>> stageData = await txn.rawQuery('''
+    final List<Map<String, Object?>> stageData = await txn.rawQuery(
+      '''
       SELECT sleep_stage, SUM(duration) as total_duration
       FROM sleep_sensor_data
       WHERE sleep_session_id = ?
       GROUP BY sleep_stage
-    ''', [sessionId]);
+    ''',
+      [sessionId],
+    );
 
     int totalDeep = 0, totalLight = 0, totalAwake = 0;
 
     for (final row in stageData) {
       final stage = (row['sleep_stage'] ?? '') as String;
       final totalDuration = row['total_duration'];
-      final duration = (totalDuration is int) ? totalDuration : int.tryParse(totalDuration.toString()) ?? 0;
+      final duration = (totalDuration is int)
+          ? totalDuration
+          : int.tryParse(totalDuration.toString()) ?? 0;
 
-      if (stage.toUpperCase() == 'DEEP') totalDeep = duration;
-      else if (stage.toUpperCase() == 'LIGHT') totalLight = duration;
-      else if (stage.toUpperCase() == 'AWAKE' || stage.toUpperCase() == 'AWAKENINGS') totalAwake = duration;
+      if (stage.toUpperCase() == 'DEEP')
+        totalDeep = duration;
+      else if (stage.toUpperCase() == 'LIGHT')
+        totalLight = duration;
+      else if (stage.toUpperCase() == 'AWAKE' ||
+          stage.toUpperCase() == 'AWAKENINGS')
+        totalAwake = duration;
     }
 
     // ดึง session เพื่อคำนวณ
@@ -337,14 +362,21 @@ class DatabaseHelper {
 
     if (sessions.isEmpty) return;
     final session = sessions.first;
-    final totalTime = (session['duration'] is int) ? session['duration'] as int : int.tryParse(session['duration'].toString()) ?? 1;
+    final totalTime = (session['duration'] is int)
+        ? session['duration'] as int
+        : int.tryParse(session['duration'].toString()) ?? 1;
     final totalSleep = totalDeep + totalLight;
     double efficiency = 0.0;
     if (totalTime > 0) efficiency = (totalSleep / totalTime * 100);
     if (efficiency.isNaN) efficiency = 0.0;
     if (efficiency < 0) efficiency = 0.0;
 
-    final int score = _calculateSleepScore(totalDeep, totalLight, totalAwake, totalTime);
+    final int score = _calculateSleepScore(
+      totalDeep,
+      totalLight,
+      totalAwake,
+      totalTime,
+    );
 
     await txn.update(
       'sleep_sessions',
@@ -360,23 +392,83 @@ class DatabaseHelper {
     );
   }
 
+  // การคำนวณเปอร์เซนการนอนหลับที่ดี
   int _calculateSleepScore(int deep, int light, int awake, int total) {
     if (total <= 0) return 0;
+
+    // แปลงนาทีเป็นชั่วโมง
+    final double totalHours = total / 60.0;
     final double deepPercentage = (deep / total * 100);
     final double awakePercentage = (awake / total * 100);
+    final double sleepEfficiency = ((deep + light) / total * 100);
 
-    int score = 70;
+    // เริ่มต้นที่ 50 คะแนน
+    double score = 50.0;
 
-    if (deepPercentage >= 15 && deepPercentage <= 30) score += 15;
-    else if (deepPercentage > 10) score += 5;
+    // 1. คะแนนจากระยะเวลานอนรวม (น้ำหนัก 35%)
+    if (totalHours >= 7.0 && totalHours <= 9.0) {
+      score += 35; // นอนพอดี 7-9 ชม.
+    } else if (totalHours >= 6.0 && totalHours < 7.0) {
+      score += 25; // นอนน้อยไปหน่อย
+    } else if (totalHours >= 9.0 && totalHours < 10.0) {
+      score += 28; // นอนมากไปหน่อย
+    } else if (totalHours >= 5.0 && totalHours < 6.0) {
+      score += 15; // นอนน้อยมาก
+    } else if (totalHours >= 10.0 && totalHours < 11.0) {
+      score += 20; // นอนมากเกินไป
+    } else if (totalHours < 5.0) {
+      score += 5; // นอนน้อยวิกฤต
+    } else {
+      score += 10; // นอนมากเกิน 11 ชม.
+    }
 
-    if (awakePercentage > 15) score -= 20;
-    else if (awakePercentage > 10) score -= 10;
+    // 2. คะแนนจากเปอร์เซ็นต์การนอนลึก (น้ำหนัก 25%)
+    if (deepPercentage >= 15.0 && deepPercentage <= 25.0) {
+      score += 25; // นอนลึกพอดี
+    } else if (deepPercentage >= 10.0 && deepPercentage < 15.0) {
+      score += 18; // นอนลึกน้อยไป
+    } else if (deepPercentage >= 25.0 && deepPercentage < 30.0) {
+      score += 20; // นอนลึกมากไป
+    } else if (deepPercentage >= 5.0 && deepPercentage < 10.0) {
+      score += 10; // นอนลึกน้อยมาก
+    } else if (deepPercentage < 5.0) {
+      score += 3; // แทบไม่มีการนอนลึก
+    } else {
+      score += 15; // นอนลึกมากเกิน 30%
+    }
 
-    // Clamp
-    if (score < 0) score = 0;
-    if (score > 100) score = 100;
-    return score;
+    // 3. คะแนนจากเปอร์เซ็นต์ตื่น/กระดุกตัว (น้ำหนัก 20%)
+    if (awakePercentage < 5.0) {
+      score += 20; // ตื่นน้อยมาก
+    } else if (awakePercentage >= 5.0 && awakePercentage < 10.0) {
+      score += 15; // ตื่นปกติ
+    } else if (awakePercentage >= 10.0 && awakePercentage < 15.0) {
+      score += 8; // ตื่นบ่อย
+    } else if (awakePercentage >= 15.0 && awakePercentage < 25.0) {
+      score += 3; // ตื่นบ่อยมาก
+    } else {
+      score += 0; // ตื่นมากเกินไป
+    }
+
+    // 4. คะแนนจากประสิทธิภาพการนอน (น้ำหนัก 20%)
+    if (sleepEfficiency >= 85.0) {
+      score += 20; // ประสิทธิภาพดีมาก
+    } else if (sleepEfficiency >= 75.0) {
+      score += 15; // ประสิทธิภาพดี
+    } else if (sleepEfficiency >= 65.0) {
+      score += 10; // ประสิทธิภาพพอใช้
+    } else if (sleepEfficiency >= 50.0) {
+      score += 5; // ประสิทธิภาพต่ำ
+    } else {
+      score += 0; // ประสิทธิภาพต่ำมาก
+    }
+
+    // ปัดให้อยู่ในช่วง 0-100
+    int finalScore = score.round();
+    if (finalScore < 0) finalScore = 0;
+    if (finalScore > 100) finalScore = 100;
+
+    return finalScore;
   }
 
   int _scoreToQuality(int score) {
@@ -397,7 +489,11 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> getSleepAnalytics(int sessionId) async {
     final db = await database;
-    return await db.query('sleep_analytics', where: 'sleep_session_id = ?', whereArgs: [sessionId]);
+    return await db.query(
+      'sleep_analytics',
+      where: 'sleep_session_id = ?',
+      whereArgs: [sessionId],
+    );
   }
 
   // ============================
@@ -410,7 +506,12 @@ class DatabaseHelper {
 
   Future<Map<String, dynamic>?> getMorningMood(int sessionId) async {
     final db = await database;
-    final results = await db.query('morning_moods', where: 'sleep_session_id = ?', whereArgs: [sessionId], limit: 1);
+    final results = await db.query(
+      'morning_moods',
+      where: 'sleep_session_id = ?',
+      whereArgs: [sessionId],
+      limit: 1,
+    );
     return results.isNotEmpty ? results.first : null;
   }
 
@@ -422,9 +523,15 @@ class DatabaseHelper {
     return await db.insert('sleep_goal_results', result);
   }
 
-  Future<List<Map<String, dynamic>>> getGoalResultsForSession(int sessionId) async {
+  Future<List<Map<String, dynamic>>> getGoalResultsForSession(
+    int sessionId,
+  ) async {
     final db = await database;
-    return await db.query('sleep_goal_results', where: 'sleep_session_id = ?', whereArgs: [sessionId]);
+    return await db.query(
+      'sleep_goal_results',
+      where: 'sleep_session_id = ?',
+      whereArgs: [sessionId],
+    );
   }
 
   /// ดึงข้อมูล mood ตาม sleep_session_id (รายการ)
@@ -456,7 +563,12 @@ class DatabaseHelper {
     final db = await database;
     final id = mood['id'];
     if (id == null) throw Exception('Cannot update mood without id');
-    return await db.update('morning_moods', mood, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'morning_moods',
+      mood,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   /// ดึง sleep session ตามวันที่
@@ -501,7 +613,7 @@ class DatabaseHelper {
   // ============================
   // Pet Profile Management
   // ============================
-  
+
   /// ดึงสัตว์เลี้ยงที่เลือก (ตัวแรก)
   Future<Map<String, dynamic>?> getSelectedPet() async {
     final db = await database;
@@ -518,7 +630,7 @@ class DatabaseHelper {
         created_at TEXT DEFAULT (datetime('now'))
       )
     ''');
-    
+
     final results = await db.query('pet_profiles', limit: 1);
     return results.isNotEmpty ? results.first : null;
   }
@@ -542,19 +654,24 @@ class DatabaseHelper {
     final db = await database;
     final id = pet['id'];
     if (id == null) throw Exception('Cannot update pet without id');
-    return await db.update('pet_profiles', pet, where: 'id = ?', whereArgs: [id]);
+    return await db.update(
+      'pet_profiles',
+      pet,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   // ============================
   // Data Cleanup (ลบข้อมูลเก่า)
   // ============================
-  
+
   /// ลบข้อมูลที่เก่ากว่า X วัน (ค่าเริ่มต้น 90 วัน)
   Future<void> cleanupOldData({int daysToKeep = 90}) async {
     final db = await database;
     final cutoffDate = DateTime.now().subtract(Duration(days: daysToKeep));
     final dateStr = cutoffDate.toIso8601String();
-    
+
     try {
       // ลบ sleep_sessions เก่า
       final deletedSessions = await db.delete(
@@ -562,25 +679,25 @@ class DatabaseHelper {
         where: 'start_time < ?',
         whereArgs: [dateStr],
       );
-      
+
       // ลบ sleep_sensor_data ที่ไม่มี session แล้ว
       final deletedSensorData = await db.rawDelete('''
         DELETE FROM sleep_sensor_data 
         WHERE sleep_session_id NOT IN (SELECT id FROM sleep_sessions)
       ''');
-      
+
       // ลบ morning_moods ที่ไม่มี session แล้ว
       final deletedMoods = await db.rawDelete('''
         DELETE FROM morning_moods 
         WHERE sleep_session_id NOT IN (SELECT id FROM sleep_sessions)
       ''');
-      
+
       // ลบ sleep_analytics ที่ไม่มี session แล้ว
       final deletedAnalytics = await db.rawDelete('''
         DELETE FROM sleep_analytics 
         WHERE sleep_session_id NOT IN (SELECT id FROM sleep_sessions)
       ''');
-      
+
       print('🗑️ ลบข้อมูลเก่ากว่า $daysToKeep วัน:');
       print('  - Sessions: $deletedSessions');
       print('  - Sensor Data: $deletedSensorData');
@@ -594,9 +711,13 @@ class DatabaseHelper {
   // ============================
   // Utilities: statistics
   // ============================
-  Future<Map<String, dynamic>> getSleepStatistics(String startDate, String endDate) async {
+  Future<Map<String, dynamic>> getSleepStatistics(
+    String startDate,
+    String endDate,
+  ) async {
     final db = await database;
-    final stats = await db.rawQuery('''
+    final stats = await db.rawQuery(
+      '''
       SELECT 
         AVG(sleep_score) as avg_score,
         AVG(sleep_efficiency) as avg_efficiency,
@@ -605,7 +726,9 @@ class DatabaseHelper {
         COUNT(*) as total_sessions
       FROM sleep_sessions 
       WHERE date BETWEEN ? AND ?
-    ''', [startDate, endDate]);
+    ''',
+      [startDate, endDate],
+    );
 
     return stats.isNotEmpty ? stats.first : {};
   }

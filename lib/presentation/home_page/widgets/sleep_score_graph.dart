@@ -5,10 +5,7 @@ import '../../../data/db_helper.dart';
 class SleepScoreGraph extends StatefulWidget {
   final Color backgroundColor;
 
-  const SleepScoreGraph({
-    super.key,
-    required this.backgroundColor,
-  });
+  const SleepScoreGraph({super.key, required this.backgroundColor});
 
   @override
   State<SleepScoreGraph> createState() => _SleepScoreGraphState();
@@ -46,7 +43,7 @@ class _SleepScoreGraphState extends State<SleepScoreGraph>
     try {
       final dbHelper = DatabaseHelper();
       final sessions = await dbHelper.getSleepSessions();
-      
+
       if (sessions.isNotEmpty && sessions.first['sleep_score'] != null) {
         setState(() {
           _latestSleepScore = sessions.first['sleep_score'] as int;
@@ -69,11 +66,12 @@ class _SleepScoreGraphState extends State<SleepScoreGraph>
   }
 
   String _getSleepQualityText(int score) {
-    if (score >= 85) return 'ยอดเยี่ยม';
-    if (score >= 70) return 'ดีมาก';
+    if (score >= 90) return 'ยอดเยี่ยม';
+    if (score >= 75) return 'ดีมาก';
     if (score >= 60) return 'ดี';
-    if (score >= 50) return 'พอใช้';
-    return 'ควรปรับปรุง';
+    if (score >= 45) return 'พอใช้';
+    if (score >= 30) return 'ควรปรับปรุง';
+    return 'ต้องปรับปรุงเร่งด่วน';
   }
 
   @override
@@ -99,64 +97,64 @@ class _SleepScoreGraphState extends State<SleepScoreGraph>
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                 )
               : _latestSleepScore == null
-                  ? Column(
-                      children: [
-                        Icon(
-                          Icons.bedtime_outlined,
-                          size: 80,
-                          color: Colors.white.withOpacity(0.3),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'ยังไม่มีข้อมูลการนอน',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.white.withOpacity(0.6),
-                            fontFamily: 'ComicSansMS',
-                          ),
-                        ),
-                      ],
-                    )
-                  : AnimatedBuilder(
-                      animation: _animation,
-                      builder: (context, child) {
-                        return CustomPaint(
-                          size: const Size(200, 200),
-                          painter: CircularSleepScorePainter(
-                            score: _latestSleepScore!,
-                            progress: _animation.value,
-                          ),
-                          child: SizedBox(
-                            width: 200,
-                            height: 200,
-                            child: Center(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    '${(_latestSleepScore! * _animation.value).toInt()}',
-                                    style: const TextStyle(
-                                      fontSize: 56,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                      fontFamily: 'ComicSansMS',
-                                    ),
-                                  ),
-                                  Text(
-                                    _getSleepQualityText(_latestSleepScore!),
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      color: Colors.white.withOpacity(0.8),
-                                      fontFamily: 'ComicSansMS',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+              ? Column(
+                  children: [
+                    Icon(
+                      Icons.bedtime_outlined,
+                      size: 80,
+                      color: Colors.white.withOpacity(0.3),
                     ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'ยังไม่มีข้อมูลการนอน',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.white.withOpacity(0.6),
+                        fontFamily: 'ComicSansMS',
+                      ),
+                    ),
+                  ],
+                )
+              : AnimatedBuilder(
+                  animation: _animation,
+                  builder: (context, child) {
+                    return CustomPaint(
+                      size: const Size(200, 200),
+                      painter: CircularSleepScorePainter(
+                        score: _latestSleepScore!,
+                        progress: _animation.value,
+                      ),
+                      child: SizedBox(
+                        width: 200,
+                        height: 200,
+                        child: Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '${(_latestSleepScore! * _animation.value).toInt()}',
+                                style: const TextStyle(
+                                  fontSize: 56,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                  fontFamily: 'ComicSansMS',
+                                ),
+                              ),
+                              Text(
+                                _getSleepQualityText(_latestSleepScore!),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: Colors.white.withOpacity(0.8),
+                                  fontFamily: 'ComicSansMS',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
         ],
       ),
     );
@@ -167,10 +165,7 @@ class CircularSleepScorePainter extends CustomPainter {
   final int score;
   final double progress;
 
-  CircularSleepScorePainter({
-    required this.score,
-    required this.progress,
-  });
+  CircularSleepScorePainter({required this.score, required this.progress});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -188,7 +183,7 @@ class CircularSleepScorePainter extends CustomPainter {
 
     // Gradient progress circle
     final rect = Rect.fromCircle(center: center, radius: radius);
-    
+
     // Create gradient from purple to pink
     final gradient = SweepGradient(
       startAngle: -math.pi / 2,
@@ -210,13 +205,7 @@ class CircularSleepScorePainter extends CustomPainter {
 
     // Draw arc
     final sweepAngle = 2 * math.pi * (score / 100) * progress;
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      sweepAngle,
-      false,
-      progressPaint,
-    );
+    canvas.drawArc(rect, -math.pi / 2, sweepAngle, false, progressPaint);
 
     // Draw glow effect
     if (progress > 0.8) {
@@ -227,13 +216,7 @@ class CircularSleepScorePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
 
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        sweepAngle,
-        false,
-        glowPaint,
-      );
+      canvas.drawArc(rect, -math.pi / 2, sweepAngle, false, glowPaint);
     }
 
     // Draw dots at start and end of arc

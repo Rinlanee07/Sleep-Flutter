@@ -27,15 +27,15 @@ class SleepStatCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       constraints: const BoxConstraints(minHeight: 140),
       decoration: BoxDecoration(
-        color: const Color(0xFF1D1F33),
+        // พื้นหลังกึ่งโปร่งใส — สีขาว/ดำ 10-15% opacity ขึ้นกับธีม
+        color: Colors.white, // สำหรับธีมมืด → ใช้ขาวจาง
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
+        border: Border.all(
+          color: Colors.white, // ขอบบางๆ สีขาวจาง
+          width: 1,
+        ),
         boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
+          BoxShadow(color: color, blurRadius: 12, offset: const Offset(0, 6)),
         ],
       ),
       child: Column(
@@ -46,26 +46,26 @@ class SleepStatCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.2),
+              color: color, // ลดความเข้มของพื้นหลังไอคอน
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: color, size: 24),
           ),
           const SizedBox(height: 12),
-          
+
           // หัวข้อ
           Text(
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.6),
+            style: const TextStyle(
+              color: Colors.white70, // ชัดกว่าการใช้ opacity แบบ manual
               fontSize: 14,
             ),
           ),
           const SizedBox(height: 6),
-          
-          // ค่าที่แสดง
+
+          // ค่าที่แสดง — ให้ชัดที่สุด!
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -75,7 +75,7 @@ class SleepStatCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               softWrap: false,
               style: TextStyle(
-                color: color,
+                color: Colors.white, // ✅ ใช้สีขาวเต็ม — ชัดเจน!
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
